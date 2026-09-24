@@ -1,0 +1,21 @@
+# Render Blueprint: New → Blueprint → выбрать этот репозиторий
+services:
+  - type: web
+    name: voxly
+    runtime: node
+    plan: starter            # free тоже работает, но у него 0.1 CPU и сон после 15 минут простоя
+    region: frankfurt
+    buildCommand: npm install && npm run models
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: GEMINI_API_KEY
+        sync: false          # Render спросит значение при создании
+      - key: ACCESS_CODE
+        sync: false          # код, который нужно ввести на странице; пусто — без кода
+      - key: GEMINI_MODEL
+        value: gemini-3.5-transcribe-live
+      - key: GEMINI_MODE
+        value: SMART
