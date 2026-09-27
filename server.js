@@ -80,12 +80,16 @@ const LANGS = { ru: ['ru-RU'], kk: ['kk-KZ'], en: ['en-US'], multi: [] }; // п�
 
 // Код доступа. Если сайт открыт в интернете, без него любой, кто узнает
 // адрес, сможет тратить ваш ключ Gemini. Задаётся в ACCESS_CODE; пусто — без кода.
-const ACCESS_CODE = (process.env.ACCESS_CODE || '').trim();
+// Можно несколько через запятую: свой постоянный + отдельный для мероприятия,
+// который потом просто удаляют из списка — ссылки и QR с ним перестают работать.
+const ACCESS_CODES = (process.env.ACCESS_CODE || '').split(',').map((c) => c.trim()).filter(Boolean);
+const ACCESS_CODE = ACCESS_CODES.length > 0;
+const codeOk = (c) => !ACCESS_CODE || ACCESS_CODES.includes(String(c || '').trim());
 
 // Список знакомых голосов для страницы «Настройки → Голоса» (только имена,
 // без отпечатков). Сами голоса запоминаются и забываются во время разговора.
 app.get('/api/voices', (req, res) => {
-  if (ACCESS_CODE && req.query.code !== ACCESS_CODE) return res.status(401).json({ error: 'bad-code' });
+  if (!codeOk(req.query.code)) return res.status(401).json({ error: 'bad-code' });
   let list = [];
   try {
     list = JSON.parse(readFileSync(join(DATA, 'voices.json'), 'utf8'))
@@ -98,7 +102,7 @@ app.get('/api/voices', (req, res) => {
 // Забыть знакомый голос насовсем: убрать из voices.json и из идущих разговоров
 const books = new Set(); // SpeakerBook открытых подключений
 app.delete('/api/voices', (req, res) => {
-  if (ACCESS_CODE && req.query.code !== ACCESS_CODE) return res.status(401).json({ error: 'bad-code' });
+  if (!codeOk(req.query.code)) return res.status(401).json({ error: 'bad-code' });
   const name = String(req.query.name || '').trim().toLowerCase();
   if (!name) return res.status(400).json({ error: 'no-name' });
   const same = (p) => String(p?.name || '').trim().toLowerCase() === name;
@@ -120,7 +124,7 @@ app.delete('/api/voices', (req, res) => {
 
 wss.on('connection', (client, req) => {
   const q = new URL(req.url, 'http://localhost').searchParams;
-  if (ACCESS_CODE && q.get('code') !== ACCESS_CODE) {
+  if (!codeOk(q.get('code'))) {
     client.close(4001, 'bad-code');
     return;
   }

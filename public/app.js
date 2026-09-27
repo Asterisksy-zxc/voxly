@@ -9,6 +9,7 @@ import { t, th, tp, getLang, setLang, locale, LANGS as SITE_LANGS, heroScript } 
 const app = document.querySelector('#app');
 
 const iconPaths = {
+  qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2"/>',
   sparkle: '<path d="m12 2 1.35 6.65L20 10l-6.65 1.35L12 18l-1.35-6.65L4 10l6.65-1.35L12 2Z"/><path d="m19 16 .55 2.45L22 19l-2.45.55L19 22l-.55-2.45L16 19l2.45-.55L19 16Z"/>',
   volume: '<path d="M4 10v4h3l4 3V7l-4 3H4Z"/><path d="M15 9.5a4 4 0 0 1 0 5"/><path d="M17.5 7a7 7 0 0 1 0 10"/>',
   arrowRight: '<path d="M4 12h15"/><path d="m13 6 6 6-6 6"/>',
@@ -896,6 +897,7 @@ function renderSettingsNav() {
     ['recognition', t('Распознавание'), 'message'],
     ['voices', t('Голоса'), 'users'],
     ['data', t('Данные'), 'database'],
+    ['events', t('Мероприятия'), 'qr'],
   ];
   return `<nav class="settings-nav" aria-label="${t('Разделы настроек')}">${items.map(([id, label, iconName]) => `<button class="${state.activeSettings === id ? 'active' : ''}" type="button" data-setting-tab="${id}" ${state.activeSettings === id ? 'aria-current="page"' : ''}><span class="settings-nav-icon">${icon(iconName)}</span>${label}</button>`).join('')}</nav>`;
 }
@@ -961,11 +963,102 @@ function renderDataSettings() {
   </section>`;
 }
 
+// Для организаторов: ссылка и QR-код, по которым чат открывается без ввода кода.
+// Код попадает в адрес (?code=…), браузер гостя запоминает его и сразу убирает из адреса.
+function savedCode() {
+  try { return localStorage.getItem('voxlyCode') || ''; } catch { return ''; }
+}
+
+function inviteLink(code) {
+  return `${location.origin}/?code=${encodeURIComponent(code)}#app`;
+}
+
+function renderEventSettings() {
+  const code = savedCode();
+  return `<section class="settings-card">
+    <div class="card-heading"><span class="card-heading-icon events">${icon('qr')}</span><div><h2>${t('Для мероприятий')}</h2><p>${t('Ссылка и QR-код — гостям не нужно вводить код')}</p></div></div>
+    <div class="select-control"><label for="eventCode">${t('Код доступа')}</label><input id="eventCode" class="text-input" type="text" autocomplete="off" spellcheck="false" value="${escapeHtml(code)}" placeholder="${t('Например, 768341')}"></div>
+    <div class="invite-box">
+      <div class="invite-qr" id="inviteQr" aria-label="${t('QR-код со ссылкой на чат')}" role="img"></div>
+      <div class="invite-side">
+        <code class="invite-link" id="inviteLink"></code>
+        <div class="invite-actions">
+          <button class="dark-button" type="button" data-action="copy-invite">${icon('copy')}${t('Скопировать ссылку')}</button>
+          <button class="ghost-button" type="button" data-action="download-qr">${icon('download')}${t('Скачать QR-код')}</button>
+        </div>
+      </div>
+    </div>
+    <div class="settings-note">${icon('info')}<span>${t('Распечатайте QR-код или отправьте ссылку в чат мероприятия. Гость открывает её — и сразу может запускать разговор, код запомнится в его браузере. Чтобы после мероприятия закрыть доступ, заведите для него отдельный код: в ACCESS_CODE на Railway можно указать несколько кодов через запятую, а потом удалить лишний.')}</span></div>
+  </section>`;
+}
+
+let qrLib = null;
+function loadQrLib() {
+  if (window.qrcode) return Promise.resolve(window.qrcode);
+  if (!qrLib) qrLib = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'vendor/qrcode.js';
+    s.onload = () => resolve(window.qrcode);
+    s.onerror = () => { qrLib = null; reject(new Error('qr')); };
+    document.head.append(s);
+  });
+  return qrLib;
+}
+
+function makeQr(lib, text) {
+  const qr = lib(0, 'M');
+  qr.addData(text);
+  qr.make();
+  return qr;
+}
+
+async function mountEventSettings() {
+  const input = $('#eventCode');
+  if (!input) return;
+  const box = $('#inviteQr');
+  const linkEl = $('#inviteLink');
+  const update = async () => {
+    const code = input.value.trim();
+    document.querySelectorAll('[data-action="copy-invite"], [data-action="download-qr"]').forEach((b) => { b.disabled = !code; });
+    if (!code) { linkEl.textContent = t('Впишите код доступа — появятся ссылка и QR-код'); box.innerHTML = ''; return; }
+    const link = inviteLink(code);
+    linkEl.textContent = link;
+    try {
+      const lib = await loadQrLib();
+      if (input.value.trim() !== code) return;
+      box.innerHTML = makeQr(lib, link).createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    } catch { box.innerHTML = `<small>${t('Не удалось загрузить QR-код')}</small>`; }
+  };
+  input.addEventListener('input', update);
+  update();
+}
+
+async function downloadQr() {
+  const code = $('#eventCode')?.value.trim();
+  if (!code) return;
+  const qr = makeQr(await loadQrLib(), inviteLink(code));
+  const n = qr.getModuleCount();
+  const cell = 16, margin = 4, size = (n + margin * 2) * cell;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#1f1c19';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (qr.isDark(r, c)) ctx.fillRect((c + margin) * cell, (r + margin) * cell, cell, cell);
+  const a = document.createElement('a');
+  a.href = canvas.toDataURL('image/png');
+  a.download = 'voxly-qr.png';
+  a.click();
+  showToast(t('QR-код скачан'));
+}
+
 function renderSettingsContent() {
   if (state.activeSettings === 'microphone') return renderMicrophoneSettings();
   if (state.activeSettings === 'recognition') return renderRecognitionSettings();
   if (state.activeSettings === 'voices') return renderVoiceSettings();
   if (state.activeSettings === 'data') return renderDataSettings();
+  if (state.activeSettings === 'events') return renderEventSettings();
   return renderTextSettings();
 }
 
@@ -1166,11 +1259,31 @@ function render({ keepScroll = false } = {}) {
     window.scrollTo(0, 0);
   }
   if (state.route === 'app') mountApp();
-  if (state.route === 'home') { mountHero(); mountScrollFx(); }
+  if (state.route === 'home') { brandWords(document.querySelector('.landing')); mountHero(); mountScrollFx(); }
   if (state.route === 'settings') {
     renderSettingsLiveBits();
     if (state.activeSettings === 'microphone') { fillMicrophones(); drawSignal(cap.state.running ? cap.state.level : 0); }
     if (state.activeSettings === 'voices') loadKnownVoices();
+    if (state.activeSettings === 'events') mountEventSettings();
+  }
+}
+
+// «Voxly» в заголовках и тексте главной — рукописным шрифтом логотипа
+function brandWords(root) {
+  if (!root) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (n.nodeValue.includes('Voxly') && n.parentElement.closest('h1, h2, h3, p, .footer-copy')
+      && !n.parentElement.closest('.brand, .vx, .hero-lines, a, button') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const frag = document.createDocumentFragment();
+    node.nodeValue.split(/(Voxly)/).forEach((part) => {
+      if (part === 'Voxly') { const s = document.createElement('span'); s.className = 'vx'; s.textContent = part; frag.append(s); }
+      else if (part) frag.append(part);
+    });
+    node.replaceWith(frag);
   }
 }
 
@@ -1308,6 +1421,13 @@ function bindEvents() {
     element.addEventListener('click', () => {
       const action = element.dataset.action;
       if (action === 'pricing-soon') { showSoonModal(); return; }
+      if (action === 'copy-invite') {
+        const code = $('#eventCode')?.value.trim();
+        if (!code) return;
+        navigator.clipboard.writeText(inviteLink(code)).then(() => showToast(t('Ссылка скопирована'))).catch(() => showToast(t('Не удалось скопировать — браузер запретил доступ к буферу')));
+        return;
+      }
+      if (action === 'download-qr') { downloadQr(); return; }
       if (action === 'toggle-menu') {
         const nav = document.querySelector('#siteNav');
         const open = nav.classList.toggle('menu-open');
@@ -1404,5 +1524,17 @@ window.addEventListener('keydown', (event) => {
 
 // Закрыли вкладку во время разговора — последние фразы уже сохранены
 window.addEventListener('pagehide', () => { if (cap.state.running) cap.stop(); });
+
+// Ссылка-приглашение с мероприятия: ?code=… запоминаем и сразу убираем из адреса
+try {
+  const params = new URLSearchParams(location.search);
+  const invited = (params.get('code') || '').trim();
+  if (invited) {
+    try { localStorage.setItem('voxlyCode', invited); } catch {}
+    params.delete('code');
+    const q = params.toString();
+    history.replaceState(null, '', location.pathname + (q ? `?${q}` : '') + (location.hash || '#app'));
+  }
+} catch {}
 
 render();

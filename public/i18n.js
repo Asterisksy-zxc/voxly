@@ -372,6 +372,19 @@ const ROWS = [
   ['Платные планы и оплата скоро появятся. Пока Voxly можно пользоваться бесплатно.', 'Paid plans and payments are coming soon. For now, Voxly is free to use.', 'Ақылы жоспарлар мен төлем жақында қосылады. Әзірге Voxly-ды тегін қолдануға болады.'],
   ['Понятно', 'Got it', 'Түсінікті'],
   ['Закрыть', 'Close', 'Жабу'],
+  ['Мероприятия', 'Events', 'Іс-шаралар'],
+  ['Для мероприятий', 'For events', 'Іс-шараларға арналған'],
+  ['Ссылка и QR-код — гостям не нужно вводить код', 'A link and QR code — guests don’t need to type the code', 'Сілтеме мен QR-код — қонақтарға код енгізудің қажеті жоқ'],
+  ['Код доступа', 'Access code', 'Кіру коды'],
+  ['Например, 768341', 'For example, 768341', 'Мысалы, 768341'],
+  ['QR-код со ссылкой на чат', 'QR code with a link to the chat', 'Чатқа сілтемесі бар QR-код'],
+  ['Скопировать ссылку', 'Copy link', 'Сілтемені көшіру'],
+  ['Скачать QR-код', 'Download QR code', 'QR-кодты жүктеп алу'],
+  ['Распечатайте QR-код или отправьте ссылку в чат мероприятия. Гость открывает её — и сразу может запускать разговор, код запомнится в его браузере. Чтобы после мероприятия закрыть доступ, заведите для него отдельный код: в ACCESS_CODE на Railway можно указать несколько кодов через запятую, а потом удалить лишний.', 'Print the QR code or send the link to the event chat. A guest opens it and can start a conversation right away — the code is remembered in their browser. To close access after the event, give it its own code: ACCESS_CODE on Railway accepts several codes separated by commas, and you can remove the extra one later.', 'QR-кодты басып шығарыңыз немесе сілтемені іс-шара чатына жіберіңіз. Қонақ оны ашады да, бірден сөйлесуді бастай алады — код оның браузерінде сақталады. Іс-шарадан кейін кіруді жабу үшін оған бөлек код жасаңыз: Railway-дегі ACCESS_CODE ішінде бірнеше кодты үтір арқылы жазуға болады, кейін артығын өшіресіз.'],
+  ['Впишите код доступа — появятся ссылка и QR-код', 'Enter the access code to get a link and QR code', 'Кіру кодын жазыңыз — сілтеме мен QR-код пайда болады'],
+  ['Не удалось загрузить QR-код', 'Couldn’t load the QR code', 'QR-кодты жүктеу мүмкін болмады'],
+  ['QR-код скачан', 'QR code downloaded', 'QR-код жүктелді'],
+  ['Ссылка скопирована', 'Link copied', 'Сілтеме көшірілді'],
 ];
 for (const [ru, en, kk] of ROWS) { DICT.en[ru] = en; DICT.kk[ru] = kk; }
 

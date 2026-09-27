@@ -2359,6 +2359,8 @@ p {
 .card-heading-icon.voice { color: #7a4bc2; background: #eee5fa; }
 .settings-nav button:nth-child(5) .settings-nav-icon,
 .card-heading-icon.data { color: var(--orange); background: var(--orange-soft); }
+.settings-nav button:nth-child(6) .settings-nav-icon,
+.card-heading-icon.events { color: var(--olive); background: var(--olive-soft); }
 
 .settings-content {
   min-width: 0;
@@ -3637,4 +3639,119 @@ input[type='range']:hover::-webkit-slider-thumb {
 
 @media (prefers-reduced-motion: reduce) {
   .modal-backdrop, .modal { transition: none; }
+}
+
+
+/* «Voxly» в текстах главной — рукописным шрифтом логотипа, по размеру вровень с соседними словами */
+.vx {
+  font-family: 'Caveat', cursive;
+  font-size: 1.32em;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 0;
+  white-space: nowrap;
+}
+
+.vx {
+  padding: 0 0.04em;
+  -webkit-text-stroke: 0.012em currentColor;
+}
+
+/* в жирных заголовках — чуть плотнее, чтобы не выглядело тоньше соседних слов */
+h1 .vx,
+h2 .vx,
+h3 .vx {
+  font-weight: 700;
+  font-size: 1.28em;
+  -webkit-text-stroke: 0.03em currentColor;
+}
+
+/* =====================================================================
+   Настройки → Мероприятия: ссылка и QR-код
+   ===================================================================== */
+.select-control input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  background: #fff;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.select-control input:focus {
+  outline: none;
+  border-color: var(--orange);
+  box-shadow: var(--focus);
+}
+
+.invite-box {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr);
+  gap: 22px;
+  align-items: center;
+  margin-top: 18px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.invite-qr {
+  display: grid;
+  place-items: center;
+  width: 180px;
+  aspect-ratio: 1;
+  border-radius: 12px;
+  background: #fff;
+  color: var(--muted);
+}
+
+.invite-qr svg {
+  width: 100%;
+  height: 100%;
+}
+
+.invite-qr:empty {
+  background: repeating-linear-gradient(45deg, #fff 0 10px, #faf3ea 10px 20px);
+}
+
+.invite-side {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.invite-link {
+  display: block;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--ink-2);
+  background: #fff;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.invite-actions button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+@media (max-width: 650px) {
+  .invite-box { grid-template-columns: 1fr; justify-items: center; }
+  .invite-qr { width: min(220px, 100%); }
+  .invite-side { width: 100%; }
+  .invite-actions > * { flex: 1 1 100%; }
 }
