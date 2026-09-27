@@ -372,27 +372,6 @@ p {
   translate: 0 -0.04em;
 }
 
-.brand-mark {
-  position: relative;
-  display: inline-block;
-  width: 20px;
-  height: 20px;
-  border: 3px solid var(--coral);
-  border-radius: 50% 50% 50% 5px;
-  transform: rotate(-27deg);
-}
-
-.brand-mark::after {
-  position: absolute;
-  right: -7px;
-  bottom: -5px;
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--orange);
-  content: '';
-}
-
 /* =====================================================================
    Главная
    ===================================================================== */
@@ -880,8 +859,11 @@ p {
 .hero-lines {
   display: grid;
   gap: 10px;
-  min-height: 150px;
+  height: 124px;          /* окошко не растёт: новые реплики снизу, старые уходят вверх */
+  overflow: hidden;
   align-content: end;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 26px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 26px);
 }
 
 .hero-line {
@@ -1500,6 +1482,7 @@ p {
 
 .contact-card .contact-value {
   margin-top: 8px;
+  overflow-wrap: anywhere;
   color: var(--coral);
   font-size: 15px;
   font-weight: 800;
@@ -1583,6 +1566,15 @@ p {
   margin-left: auto;
   color: var(--muted);
   font-size: 14px;
+}
+
+.footer-copy a {
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+
+.footer-copy a:hover {
+  color: var(--coral);
 }
 
 /* =====================================================================
@@ -2861,15 +2853,6 @@ input {
   transform: scale(0.96);
 }
 
-/* логотип: значок слегка поворачивается */
-.brand .brand-mark {
-  transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.brand:hover .brand-mark {
-  transform: rotate(-27deg) scale(1.15) translateY(-1px);
-}
-
 /* пункты меню: снизу вырастает линия */
 .nav-link {
   position: relative;
@@ -3541,4 +3524,117 @@ input[type='range']:hover::-webkit-slider-thumb {
 
 @media (max-width: 650px) {
   .settings-topbar .save-status { display: none; }
+}
+
+
+/* =====================================================================
+   Окно «Тарифы в разработке»
+   ===================================================================== */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(40, 28, 18, 0.42);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.modal-backdrop.visible {
+  opacity: 1;
+}
+
+.modal {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  width: min(420px, 100%);
+  padding: 34px 28px 28px;
+  border-radius: var(--radius-lg);
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 28px 60px rgba(60, 38, 20, 0.28);
+  text-align: center;
+  transform: translateY(12px) scale(0.97);
+  transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.modal-backdrop.visible .modal {
+  transform: none;
+}
+
+.modal h2 {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.modal p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.modal-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 18px;
+  color: var(--orange);
+  background: var(--orange-soft);
+}
+
+.modal-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.modal-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--muted);
+  background: transparent;
+}
+
+.modal-close:hover {
+  color: var(--ink);
+  background: var(--coral-soft);
+}
+
+.modal-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+@media (max-width: 650px) {
+  .modal { padding: 30px 20px 22px; }
+  .modal h2 { font-size: 21px; }
+  .modal-actions { flex-direction: column; width: 100%; }
+  .modal-actions > * { width: 100%; }
+  .hero-lines { height: 116px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop, .modal { transition: none; }
 }

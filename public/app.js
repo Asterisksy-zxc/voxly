@@ -53,7 +53,7 @@ iconPaths.globe = '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2
 iconPaths.stop = '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>';
 
 function brandMarkup() {
-  return `<span class="brand-mark" aria-hidden="true"></span><span class="brand-name">Voxly</span>`;
+  return `<span class="brand-name">Voxly</span>`;
 }
 
 // Выбор языка сайта: кнопка с глобусом и всплывающее меню
@@ -151,7 +151,7 @@ function mountHero() {
     row.className = `hero-line s${item.who}`;
     row.innerHTML = `<span class="hero-tag">${escapeHtml(item.name)}</span><p></p>`;
     lines.append(row);
-    while (lines.children.length > 3) lines.firstElementChild.remove();
+    while (lines.children.length > 2) lines.firstElementChild.remove();
     return row.querySelector('p');
   };
   const setChip = (item) => {
@@ -221,24 +221,9 @@ function mountScrollFx() {
 
 function renderHome() {
   const features = [
-    ['users', '', t('Роли по именам'), t('Подпишите собеседника — «учитель», «врач», «мама». Voxly запомнит голос и узнает его в следующий раз.'), [
-      t('Нажмите «Подписать» рядом с человеком и впишите имя или роль.'),
-      t('Голос запоминается на этом компьютере — в следующий раз подпись появится сама, с галочкой ✓.'),
-      t('Скажите «меня зовут Анна» — имя подставится автоматически.'),
-      t('Если один человек разделился на два голоса, подпишите их одним именем — они станут одним собеседником.'),
-    ]],
-    ['volume', 'tone-orange', t('Работает всюду'), t('На встречах, лекциях, в магазине и дома. Хватит микрофона ноутбука или телефона.'), [
-      t('Любой язык и смешанная речь — язык определяется сам.'),
-      t('Тихий или дальний голос автоматически усиливается.'),
-      t('Крупный текст до 56 px, у каждого собеседника свой цвет.'),
-      t('Открывается в браузере: ноутбук, телефон, планшет — ничего устанавливать не нужно.'),
-    ]],
-    ['shield', 'tone-olive', t('Голоса — на вашем компьютере'), t('Отпечатки голосов хранятся только у вас. Записи разговоров нигде не сохраняются.'), [
-      t('Кто говорит, определяется прямо на компьютере, без интернета.'),
-      t('В интернет уходит только звук для расшифровки текста — и нигде не сохраняется.'),
-      t('Ключ Gemini остаётся на сервере и не попадает в браузер.'),
-      t('История разговора хранится только в вашем браузере, её можно очистить в один клик.'),
-    ]],
+    ['users', '', t('Роли по именам'), t('Подпишите собеседника — «учитель», «врач», «мама». Voxly запомнит голос и узнает его в следующий раз.')],
+    ['volume', 'tone-orange', t('Работает всюду'), t('На встречах, лекциях, в магазине и дома. Хватит микрофона ноутбука или телефона.')],
+    ['shield', 'tone-olive', t('Голоса — на вашем устройстве'), t('Отпечатки голосов хранятся только у вас. Записи разговоров нигде не сохраняются.')],
   ];
 
   const steps = [
@@ -260,9 +245,9 @@ function renderHome() {
   ];
 
   const contacts = [
-    ['mail', '', 'mailto:hello@voxly.app', 'Email', t('Ответим в течение рабочего дня'), 'hello@voxly.app'],
-    ['message', 'tone-orange', '', t('Онлайн-чат'), t('Прямо на сайте, без звонков'), t('Пн–Пт, 9:00–20:00')],
-    ['send', 'tone-olive', 'https://t.me', 'Telegram', t('Быстрые ответы в мессенджере'), '@voxlyapp'],
+    ['mail', '', 'mailto:kosseboris889@gmail.com', 'Email', t('Ответим в течение рабочего дня'), 'kosseboris889@gmail.com'],
+    ['message', 'tone-orange', '', t('Онлайн-чат'), t('Прямо на сайте, без звонков'), t('В разработке')],
+    ['send', 'tone-olive', 'https://t.me/Voxlylife', 'Telegram', t('Быстрые ответы в мессенджере'), '@Voxlylife'],
   ];
 
   return `
@@ -308,7 +293,7 @@ function renderHome() {
           <h2>${th('intro.title')}</h2>
           <p>${t('Технология, которая помогает быть в диалоге, а не угадывать слова по губам.')}</p>
           <div class="feature-grid">
-            ${features.map(([ic, tone, title, text, more], i) => `<article class="feature-card" tabindex="0"><span class="feature-icon ${tone}">${icon(ic)}</span><h3>${title}</h3><p>${text}</p><div class="feature-more" id="featureMore${i}"><ul>${more.map((m) => `<li>${icon('check')}<span>${m}</span></li>`).join('')}</ul></div><button class="feature-toggle" type="button" data-action="feature-toggle" aria-expanded="false" aria-controls="featureMore${i}"><span>${t('Подробнее')}</span>${icon('chevronDown')}</button></article>`).join('')}
+            ${features.map(([ic, tone, title, text]) => `<article class="feature-card"><span class="feature-icon ${tone}">${icon(ic)}</span><h3>${title}</h3><p>${text}</p></article>`).join('')}
           </div>
         </section>
 
@@ -342,7 +327,7 @@ function renderHome() {
               <h2>${t('Начните бесплатно — переходите на другой план, когда понадобится')}</h2>
             </div>
             <div class="pricing-grid">
-              ${prices.map((price) => `<article class="price-card ${price.className}"><div class="price-topline"><h3>${price.title}</h3>${price.tag ? `<span class="price-tag ${price.tagClass || ''}">${price.tag}</span>` : ''}</div><p class="price-subtitle">${price.subtitle}</p><div class="price-value">${price.value}<small>${t('/ мес')}</small></div><ul class="price-list">${price.features.map((item) => `<li>${icon('check')}<span>${item}</span></li>`).join('')}</ul><a class="${price.className === 'featured' ? 'dark-button' : 'ghost-button'}" href="#app">${price.button}</a></article>`).join('')}
+              ${prices.map((price) => `<article class="price-card ${price.className}"><div class="price-topline"><h3>${price.title}</h3>${price.tag ? `<span class="price-tag ${price.tagClass || ''}">${price.tag}</span>` : ''}</div><p class="price-subtitle">${price.subtitle}</p><div class="price-value">${price.value}<small>${t('/ мес')}</small></div><ul class="price-list">${price.features.map((item) => `<li>${icon('check')}<span>${item}</span></li>`).join('')}</ul><button type="button" class="${price.className === 'featured' ? 'dark-button' : 'ghost-button'}" data-action="pricing-soon">${price.button}</button></article>`).join('')}
             </div>
           </section>
         </div>
@@ -367,7 +352,7 @@ function renderHome() {
       </main>
       <footer class="site-footer">
         <a class="brand" href="#home">${brandMarkup()}</a>
-        <div class="footer-copy">© 2026 Voxly · hello@voxly.app</div>
+        <div class="footer-copy">© 2026 Voxly · <a href="mailto:kosseboris889@gmail.com">kosseboris889@gmail.com</a></div>
       </footer>
     </div>
   `;
@@ -593,7 +578,7 @@ function renderApp() {
         <section class="transcript-panel" aria-label="${t('Живые субтитры')}">
           <header class="transcript-header">
             <h1 class="transcript-title">${th('title.see')}</h1>
-            <div class="transcript-meta"><span id="metaCount"></span><span class="privacy-badge">${icon('lock')}${t('Голоса узнаются на этом компьютере')}</span></div>
+            <div class="transcript-meta"><span id="metaCount"></span><span class="privacy-badge">${icon('lock')}${t('Голоса узнаются на этом устройстве')}</span></div>
           </header>
           <div class="transcript-scroll" id="transcriptScroll">
             <div class="date-pill" id="datePill" hidden></div>
@@ -962,7 +947,7 @@ function renderVoiceSettings() {
     <div class="card-heading"><span class="card-heading-icon voice">${icon('users')}</span><div><h2>${t('Голоса')}</h2><p>${t('Подписи участников и знакомые голоса')}</p></div></div>
     <h3 class="settings-subtitle">${t('В этом разговоре')}</h3>
     <div class="voice-grid" id="sessionVoices"></div>
-    <h3 class="settings-subtitle">${t('Знакомые голоса')} <small>${t('хранятся в voices.json на компьютере с Voxly')}</small></h3>
+    <h3 class="settings-subtitle">${t('Знакомые голоса')} <small>${t('хранятся в voices.json на устройстве с Voxly')}</small></h3>
     <div class="voice-grid" id="knownVoices"><p class="settings-inline-hint">${t('Загружаю…')}</p></div>
     <div class="settings-note">${icon('info')}<span>${t('Чтобы Voxly запомнил голос, подпишите человека во время разговора. Корзина убирает собеседника только из этого разговора (например, если шум приняли за человека), а «Забыть» стирает знакомый голос насовсем. Если один человек определился несколькими голосами, подпишите их одним именем.')}</span></div>
   </section>`;
@@ -1189,6 +1174,36 @@ function render({ keepScroll = false } = {}) {
   }
 }
 
+// Окно «Тарифы в разработке»: закрывается крестиком, «Понятно», фоном и Esc
+function showSoonModal() {
+  document.querySelector('.modal-backdrop')?.remove();
+  const back = document.createElement('div');
+  back.className = 'modal-backdrop';
+  back.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="soonTitle" aria-describedby="soonText">
+    <button type="button" class="modal-close" data-close aria-label="${t('Закрыть')}">${icon('close')}</button>
+    <span class="modal-icon">${icon('sparkle')}</span>
+    <h2 id="soonTitle">${t('Тарифы в разработке')}</h2>
+    <p id="soonText">${t('Платные планы и оплата скоро появятся. Пока Voxly можно пользоваться бесплатно.')}</p>
+    <div class="modal-actions">
+      <button type="button" class="dark-button" data-close>${t('Понятно')}</button>
+      <a class="ghost-button" href="#app" data-close>${t('Открыть чат')}</a>
+    </div>
+  </div>`;
+  const opener = document.activeElement;
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    back.classList.remove('visible');
+    setTimeout(() => back.remove(), 220);
+    opener?.focus?.({ preventScroll: true });
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  back.addEventListener('click', (e) => { if (e.target === back || e.target.closest('[data-close]')) close(); });
+  document.addEventListener('keydown', onKey);
+  document.body.append(back);
+  requestAnimationFrame(() => back.classList.add('visible'));
+  back.querySelector('.dark-button').focus({ preventScroll: true });
+}
+
 function showToast(message, action = null) {
   const existing = document.querySelector('.toast');
   if (existing) existing.remove();
@@ -1292,13 +1307,7 @@ function bindEvents() {
   document.querySelectorAll('[data-action]').forEach((element) => {
     element.addEventListener('click', () => {
       const action = element.dataset.action;
-      if (action === 'feature-toggle') {
-        const card = element.closest('.feature-card');
-        const open = card.classList.toggle('open');
-        element.setAttribute('aria-expanded', String(open));
-        element.querySelector('span').textContent = open ? t('Свернуть') : t('Подробнее');
-        return;
-      }
+      if (action === 'pricing-soon') { showSoonModal(); return; }
       if (action === 'toggle-menu') {
         const nav = document.querySelector('#siteNav');
         const open = nav.classList.toggle('menu-open');

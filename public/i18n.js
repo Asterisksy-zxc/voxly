@@ -136,7 +136,7 @@ const ROWS = [
   ['Тихий или дальний голос автоматически усиливается.', 'Quiet or distant voices are boosted automatically.', 'Ақырын не алыстағы дауыс өзі күшейтіледі.'],
   ['Крупный текст до 56 px, у каждого собеседника свой цвет.', 'Large text up to 56 px, a colour for each speaker.', '56 px-ге дейін ірі мәтін, әр сөйлеушінің өз түсі бар.'],
   ['Открывается в браузере: ноутбук, телефон, планшет — ничего устанавливать не нужно.', 'Runs in the browser: laptop, phone, tablet — nothing to install.', 'Браузерде ашылады: ноутбук, телефон, планшет — ештеңе орнатудың қажеті жоқ.'],
-  ['Голоса — на вашем компьютере', 'Voices stay on your computer', 'Дауыстар — өз компьютеріңізде'],
+  ['Голоса — на вашем устройстве', 'Voices stay on your device', 'Дауыстар — өз құрылғыңызда'],
   ['Отпечатки голосов хранятся только у вас. Записи разговоров нигде не сохраняются.', 'Voice prints are kept only by you. Conversations are never recorded.', 'Дауыс іздері тек сізде сақталады. Әңгімелер ешқайда жазылмайды.'],
   ['Кто говорит, определяется прямо на компьютере, без интернета.', 'Who is speaking is worked out right on the computer, offline.', 'Кім сөйлеп тұрғаны интернетсіз, тікелей компьютерде анықталады.'],
   ['В интернет уходит только звук для расшифровки текста — и нигде не сохраняется.', 'Only the audio for transcription goes online — and it is not stored.', 'Интернетке тек мәтінге айналдыруға арналған дыбыс кетеді — ол сақталмайды.'],
@@ -216,7 +216,7 @@ const ROWS = [
   ['совет', 'tip', 'кеңес'],
   ['Нажмите «Подписать» или на имя над репликой и впишите, например, «Врач» или «Мама» — Voxly запомнит голос и узнает его в следующий раз. В первые 10–20 секунд программа знакомится с голосами.', 'Click “Label” or the name above a message and type, say, “Doctor” or “Mom” — Voxly remembers the voice and recognises it next time. It takes 10–20 seconds to get to know the voices.', '«Атау» батырмасын не сөйлем үстіндегі есімді басып, мысалы, «Дәрігер» не «Анам» деп жазыңыз — Voxly дауысты есте сақтап, келесі жолы таниды. Алғашқы 10–20 секундта бағдарлама дауыстармен танысады.'],
   ['Живые субтитры', 'Live captions', 'Тікелей субтитрлер'],
-  ['Голоса узнаются на этом компьютере', 'Voices are recognised on this computer', 'Дауыстар осы компьютерде танылады'],
+  ['Голоса узнаются на этом устройстве', 'Voices are recognised on this device', 'Дауыстар осы құрылғыда танылады'],
   ['Здесь появится текст разговора. Каждый собеседник получит свой цвет. Нажмите на имя над репликой, чтобы подписать человека, — программа запомнит его голос.', 'The conversation will appear here. Each speaker gets a colour. Click the name above a message to label the person — Voxly will remember the voice.', 'Әңгіме мәтіні осында шығады. Әр сөйлеушіге өз түсі беріледі. Адамға ат беру үшін сөйлем үстіндегі есімді басыңыз — бағдарлама дауысын есте сақтайды.'],
   ['Уменьшить текст', 'Smaller text', 'Мәтінді кішірейту'],
   ['Увеличить текст', 'Larger text', 'Мәтінді үлкейту'],
@@ -282,7 +282,7 @@ const ROWS = [
   ['Подписи участников и знакомые голоса', 'Participant labels and known voices', 'Қатысушы атаулары және таныс дауыстар'],
   ['В этом разговоре', 'In this conversation', 'Осы әңгімеде'],
   ['Знакомые голоса', 'Known voices', 'Таныс дауыстар'],
-  ['хранятся в voices.json на компьютере с Voxly', 'stored in voices.json on the Voxly computer', 'Voxly компьютеріндегі voices.json файлында сақталады'],
+  ['хранятся в voices.json на устройстве с Voxly', 'stored in voices.json on the Voxly device', 'Voxly құрылғысындағы voices.json файлында сақталады'],
   ['Загружаю…', 'Loading…', 'Жүктелуде…'],
   ['Чтобы Voxly запомнил голос, подпишите человека во время разговора. Корзина убирает собеседника только из этого разговора (например, если шум приняли за человека), а «Забыть» стирает знакомый голос насовсем. Если один человек определился несколькими голосами, подпишите их одним именем.', 'To make Voxly remember a voice, label the person during a conversation. The bin removes a speaker from this conversation only (e.g. if noise was taken for a person), while “Forget” erases a known voice for good. If one person was split into several voices, give them the same name.', 'Voxly дауысты есте сақтауы үшін адамға әңгіме кезінде ат беріңіз. Себет сөйлеушіні тек осы әңгімеден алып тастайды (мысалы, шуды адам деп қабылдаса), ал «Ұмыту» таныс дауысты біржола өшіреді. Бір адам бірнеше дауыс болып анықталса, оларға бір есім беріңіз.'],
   ['История разговора в этом браузере', 'Conversation history in this browser', 'Осы браузердегі әңгіме тарихы'],
@@ -367,6 +367,11 @@ const ROWS = [
   ['голос', 'voice', 'дауыс'],
   ['голоса', 'voices', 'дауыс'],
   ['голосов', 'voices', 'дауыс'],
+  ['В разработке', 'In development', 'Әзірленуде'],
+  ['Тарифы в разработке', 'Plans are in development', 'Тарифтер әзірленуде'],
+  ['Платные планы и оплата скоро появятся. Пока Voxly можно пользоваться бесплатно.', 'Paid plans and payments are coming soon. For now, Voxly is free to use.', 'Ақылы жоспарлар мен төлем жақында қосылады. Әзірге Voxly-ды тегін қолдануға болады.'],
+  ['Понятно', 'Got it', 'Түсінікті'],
+  ['Закрыть', 'Close', 'Жабу'],
 ];
 for (const [ru, en, kk] of ROWS) { DICT.en[ru] = en; DICT.kk[ru] = kk; }
 
