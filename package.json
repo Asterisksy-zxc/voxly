@@ -1,10 +1,12 @@
 {
   "name": "voxly",
-  "version": "2.0.0",
+  "version": "5.0.0",
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "models": "node server.js --models-only"
+    "build": "node server.js --models-only",
+    "models": "node server.js --models-only",
+    "livetest": "node tools/livetest.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -1,24 +1,33 @@
 // Voxly — server.js
-// Живые субтитры: кто говорит — определяет компьютер по голосу,
-// что говорит — расшифровывает Gemini.
+// Живые субтитры: что говорят — расшифровывает Gemini, кто говорит —
+// определяет этот компьютер по голосу. Две части работают раздельно:
 //
-// Установка: npm install
-// Запуск:    скопируйте .env.example в .env, впишите GEMINI_API_KEY, затем npm start
-//            → http://localhost:3000
+//   браузер ──звук 16 кГц──▶ сервер ─┬─ gemini.js: весь звук как есть → текст
+//                                   │   (фразы и пунктуацию решает сам Gemini)
+//                                   └─ voice.js: кто говорит (на этом компьютере)
+//   align.js сводит их по времени: каждое слово — тому, чей голос звучал.
 //
-//   браузер ──звук 16 кГц──▶ сервер
-//                            ├─ voice.js: где речь, где кончилась фраза, чей голос
-//                            └─ gemini.js: звук разговора → текст
-//   сервер склеивает «кто» и «что» и отправляет браузеру готовые реплики.
+// Установка: npm install; скопируйте .env.example в .env, впишите GEMINI_API_KEY
+// Запуск:    npm start → http://localhost:3000
+// Проверка на настоящем Gemini: npm run livetest
 // Ключ API остаётся на сервере и никогда не попадает в браузер.
 
 import 'dotenv/config';
 import express from 'express';
-import { readFileSync } from 'fs';
+import { readFileSync, writeFileSync, renameSync, createWriteStream, mkdirSync } from 'fs';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 import { createServer } from 'http';
 import { WebSocketServer, WebSocket } from 'ws';
 import { ensureModels, loadEngine, SpeakerBook, VoiceTracker } from './voice.js';
 import { GeminiLive } from './gemini.js';
+import { Aligner } from './align.js';
+import { log } from './log.js';
+
+// Папка проекта: файлы находятся, даже если сервер запущен из другой папки
+const HERE = dirname(fileURLToPath(import.meta.url));
+// DATA_DIR — где хранить voices.json и logs/ (на Railway — подключённый диск /data)
+const DATA = process.env.DATA_DIR || HERE;
 
 const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
 const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-transcribe-live';
@@ -35,7 +44,7 @@ if (!GEMINI_KEY && !process.env.GEMINI_URL && !process.argv.includes('--models-o
 // Файл читается при каждом подключении — достаточно обновить страницу.
 function loadKeyterms() {
   try {
-    return readFileSync('keyterms.txt', 'utf8')
+    return readFileSync(join(HERE, 'keyterms.txt'), 'utf8')
       .split(/\r?\n/)
       .map((l) => l.replace(/#.*$/, '').trim())
       .filter(Boolean)
@@ -45,39 +54,69 @@ function loadKeyterms() {
   }
 }
 
-// Текст фразы, в которой сменился голос, делим между частями: примерно по
-// времени, но стараемся резать по концу предложения.
-function splitText(text, parts) {
-  if (parts.length < 2 || !text) return parts.map((_, i) => (i === 0 ? text : ''));
-  const words = text.split(/\s+/).filter(Boolean);
-  const dur = parts.map((p) => Math.max(0.1, p.end - p.start));
-  const f = dur[0] / dur.reduce((a, b) => a + b, 0);
-  const total = words.join(' ').length;
-  let best = { k: Math.round(words.length * f), score: Infinity }, pos = 0;
-  for (let k = 1; k < words.length; k++) {
-    pos += words[k - 1].length + 1;
-    const w = words[k - 1];
-    const bonus = /[.?!…]$/.test(w) ? 0.2 : /[,;:—-]$/.test(w) ? 0.08 : 0;
-    const score = Math.abs(pos / total - f) - bonus;
-    if (score < best.score) best = { k, score };
-  }
-  const k = Math.max(0, Math.min(words.length, best.k));
-  return [words.slice(0, k).join(' '), words.slice(k).join(' ')];
-}
 
 const median = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null);
+const RATE = 16000;
+// Сколько тишины Gemini ждёт, прежде чем закончить фразу, мс (пусто — как решит Gemini)
+const SILENCE_MS = Number(process.env.SILENCE_MS) || 0;
+// RECORD=1 — сохранять звук разговоров и ответы Gemini в logs/ (для разбора ошибок)
+const RECORD = !!process.env.RECORD;
+function startRecording() {
+  const base = join(DATA, 'logs', 'rec-' + new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19));
+  try { mkdirSync(join(DATA, 'logs'), { recursive: true }); } catch {}
+  const pcm = createWriteStream(base + '.pcm');
+  const ev = createWriteStream(base + '.jsonl');
+  log('сессия', 'запись разговора: ' + base + '.pcm');
+  return { audio: (b) => pcm.write(b), event: (o) => ev.write(JSON.stringify(o) + '\n'), close: () => { pcm.end(); ev.end(); } };
+}
 
 // ---------- Сервер ----------
 const app = express();
-app.use(express.static('public'));
+app.use(express.static(join(HERE, 'public')));
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: '/captions' });
 
-const LANGS = { ru: ['ru-RU'], en: ['en-US'], multi: [] }; // пусто = язык определяется сам
+const LANGS = { ru: ['ru-RU'], kk: ['kk-KZ'], en: ['en-US'], multi: [] }; // пусто = язык определяется сам
 
 // Код доступа. Если сайт открыт в интернете, без него любой, кто узнает
 // адрес, сможет тратить ваш ключ Gemini. Задаётся в ACCESS_CODE; пусто — без кода.
 const ACCESS_CODE = (process.env.ACCESS_CODE || '').trim();
+
+// Список знакомых голосов для страницы «Настройки → Голоса» (только имена,
+// без отпечатков). Сами голоса запоминаются и забываются во время разговора.
+app.get('/api/voices', (req, res) => {
+  if (ACCESS_CODE && req.query.code !== ACCESS_CODE) return res.status(401).json({ error: 'bad-code' });
+  let list = [];
+  try {
+    list = JSON.parse(readFileSync(join(DATA, 'voices.json'), 'utf8'))
+      .filter((p) => p && p.name)
+      .map((p) => ({ name: String(p.name), seconds: Number(p.weight) || 0, updated: p.updated || null }));
+  } catch {}
+  res.set('Cache-Control', 'no-store').json(list);
+});
+
+// Забыть знакомый голос насовсем: убрать из voices.json и из идущих разговоров
+const books = new Set(); // SpeakerBook открытых подключений
+app.delete('/api/voices', (req, res) => {
+  if (ACCESS_CODE && req.query.code !== ACCESS_CODE) return res.status(401).json({ error: 'bad-code' });
+  const name = String(req.query.name || '').trim().toLowerCase();
+  if (!name) return res.status(400).json({ error: 'no-name' });
+  const same = (p) => String(p?.name || '').trim().toLowerCase() === name;
+  // Сначала в открытых разговорах: иначе при закрытии они записали бы голос обратно
+  for (const book of books) {
+    for (const [id, info] of book.names) if (info.profile && same(info.profile)) book.forget(id);
+    book.profiles = book.profiles.filter((p) => !same(p));
+  }
+  const file = join(DATA, 'voices.json');
+  let list = [];
+  try { list = JSON.parse(readFileSync(file, 'utf8')); } catch {}
+  if (Array.isArray(list) && list.some(same)) {
+    writeFileSync(file + '.tmp', JSON.stringify(list.filter((p) => !same(p))));
+    renameSync(file + '.tmp', file);
+  }
+  log('голоса', `Голос «${req.query.name}» удалён (voices.json)`);
+  res.json({ ok: true });
+});
 
 wss.on('connection', (client, req) => {
   const q = new URL(req.url, 'http://localhost').searchParams;
@@ -85,154 +124,202 @@ wss.on('connection', (client, req) => {
     client.close(4001, 'bad-code');
     return;
   }
-  const lang = q.get('lang') in LANGS ? q.get('lang') : 'multi';
+  const lang = Object.hasOwn(LANGS, q.get('lang') || '') ? q.get('lang') : 'multi';
   const keyterms = loadKeyterms();
 
   const tell = (obj) => { if (client.readyState === WebSocket.OPEN) client.send(JSON.stringify(obj)); };
   const startedAt = Date.now();
-  let seconds = 0;
   const lat = { final: [], first: [] }; // для отчёта о скорости в конце
+  let received = 0;                    // сколько сэмплов звука пришло
+  const now = () => received / RATE;   // время разговора по звуку, с
 
-  console.log(`[язык: ${lang}] новое подключение` + (keyterms.length ? `, подсказки (${keyterms.length}): ${keyterms.join(', ')}` : ''));
+  log('сессия', `[язык: ${lang}] новое подключение` + (keyterms.length ? `, подсказки (${keyterms.length}): ${keyterms.join(', ')}` : ''));
 
   const book = new SpeakerBook();
+  books.add(book);
   const voice = new VoiceTracker({ book });
-  const stt = new GeminiLive({ key: GEMINI_KEY, model: GEMINI_MODEL, languageCodes: LANGS[lang], vocabulary: keyterms, mode: GEMINI_MODE });
+  const stt = new GeminiLive({ key: GEMINI_KEY, model: GEMINI_MODEL, languageCodes: LANGS[lang], vocabulary: keyterms, mode: GEMINI_MODE, silenceMs: SILENCE_MS });
+  const align = new Aligner();
+  const rec = RECORD ? startRecording() : null;
 
   book.on('speaker', (info) => tell({ type: 'speaker', ...info }));
-
-  stt.on('ready', () => { console.log(`Gemini подключён (${GEMINI_MODEL}, ${GEMINI_MODE})`); tell({ type: 'ready' }); });
+  stt.on('ready', () => { log('сессия', `Gemini подключён (${GEMINI_MODEL}, ${GEMINI_MODE})`); tell({ type: 'ready' }); });
   stt.on('fatal', (why) => {
-    console.error('Распознавание остановлено:', why);
+    log('сессия', 'Распознавание остановлено: ' + why);
     tell({ type: 'error', message: why });
     client.close(1011, 'stt-error');
   });
 
-  // ---- Склейка «кто сказал» и «что сказал» ----
-  // Каждая фраза — отдельный кусок в Gemini (activity). Голос известен, как
-  // только фраза закончилась; текст приходит чуть позже. Браузер получает
-  // фразу несколько раз: с голосом, с текстом, с исправленным голосом.
-  const phrases = [];       // по порядку
-  let open = null;          // фраза, которая звучит сейчас
-  let interim = '', hint = null;
-
-  const newPhrase = () => {
-    const p = { id: phrases.length ? phrases[phrases.length - 1].id + 1 : 1, text: '', done: false, ended: false, seg: null, openedAt: Date.now() };
-    phrases.push(p);
-    if (phrases.length > 80) phrases.shift();
-    return p;
-  };
-
-  const msg = (p) => {
-    const parts = p.seg.parts;
-    const texts = splitText(p.text, parts);
-    return {
-      type: 'segment',
-      id: p.id,
-      done: p.done,
-      parts: parts.map((x, i) => ({ speaker: x.speaker, start: x.start, end: x.end, text: texts[i], unsure: !x.ref || x.ref.short })),
-    };
-  };
-
-  const seal = (p) => {
-    if (p.done) return;
-    p.done = true;
-    clearTimeout(p.timer);
-    if (p.seg && (p.text || p.shown)) tell(msg(p));
-  };
-
-  const showInterim = () => tell({ type: 'interim', text: [open?.text, interim].filter(Boolean).join(' '), speaker: hint });
-
-  function endPhrase(p, seg) {
-    p.seg = seg;
-    p.ended = true;
-    p.endedAt = Date.now();
-    if (seg.speech < 0.15 && !p.text) {
-      // В куске не было речи (тишина перед паузой) — ждём текст совсем недолго
-      p.timer = setTimeout(() => seal(p), 800);
-      return;
+  // ---- «Кто говорит» (на этом компьютере) ----
+  // Детектор голосов режет речь на фразы по паузам и смене голоса и сам
+  // решает, чей это голос. С Gemini он больше никак не связан.
+  const parts = []; // куски речи с известным голосом: {start, end, spans, speaker (getter), ref, item}
+  const addSeg = (seg) => {
+    const spans = seg.spans.map(([a, b]) => [a / RATE, (b ?? seg.end * RATE) / RATE]);
+    for (const x of seg.parts) {
+      parts.push({ start: x.start, end: x.end, spans: spans.filter(([a, b]) => b > x.start && a < x.end), get speaker() { return x.speaker; }, ref: x.ref, item: x.item });
     }
-    p.shown = true;
-    tell(msg(p));
-    p.timer = setTimeout(() => seal(p), p.text ? 700 : 5000);
+    while (parts.length > 400) parts.shift();
+    resolvePending();
+  };
+  voice.on('cut', addSeg);
+  voice.on('close', addSeg);
+  voice.on('hint', () => showInterim());
+
+  // Где в промежутке [a, b] была речь (по детектору)
+  const speechIn = (a, b) => {
+    const out = [];
+    for (const p of parts) for (const [x, y] of p.spans) if (y > a && x < b) out.push([Math.max(a, x), Math.min(b, y)]);
+    const open = voice.seg;
+    if (open) for (const [x, y] of open.spans) { const xs = x / RATE, ys = (y ?? voice.total) / RATE; if (ys > a && xs < b) out.push([Math.max(a, xs), Math.min(b, ys)]); }
+    return out;
+  };
+  const lastSpeechEnd = (before) => {
+    let e = null;
+    for (const [a, b] of speechIn(Math.max(0, before - 15), before)) e = Math.max(e ?? 0, b);
+    return e;
+  };
+  // Чей голос звучал в момент t. null — фраза ещё звучит, голос уточнится.
+  const partAt = (t) => {
+    let best = null, bd = Infinity;
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      if (p.end < t - 20) break;
+      const d = t < p.start ? p.start - t : t > p.end ? t - p.end : 0;
+      if (d < bd) { bd = d; best = p; }
+    }
+    const open = voice.seg;
+    if (open && t >= open.start / RATE - 0.2 && (!best || bd > 0)) return null;
+    return best;
+  };
+  const guessSpeaker = () => voice.seg?.hint ?? voice.lastSpeaker ?? null;
+
+  // ---- «Что сказал» (Gemini) ----
+  // Каждая готовая фраза Gemini — отдельная реплика в ленте. Её слова
+  // раскладываются по говорящим по времени.
+  const texts = []; // {id, toks: [{tok, t}], pieces}
+  let nextText = 1;
+  let interim = '';
+
+  function build(tx) {
+    const pieces = [];
+    for (const { tok, t } of tx.toks) {
+      const p = partAt(t);
+      const last = pieces[pieces.length - 1];
+      if (last && last.part === p) { last.words.push(tok); last.end = Math.max(last.end, t); continue; }
+      pieces.push({ part: p, words: [tok], start: t, end: t });
+    }
+    tx.pieces = pieces;
+    tx.pending = pieces.some((x) => !x.part);
+  }
+  const msg = (tx) => ({
+    type: 'segment',
+    id: tx.id,
+    done: !tx.pending,
+    parts: tx.pieces.map((x, i) => ({
+      speaker: x.part ? x.part.speaker : guessSpeaker(),
+      start: x.part ? Math.min(x.part.start, x.start) : x.start - 0.3,
+      end: x.part ? Math.max(x.part.end, x.end) : x.end,
+      text: i && who(x) !== who(tx.pieces[i - 1]) ? cap(x.words.join(' ')) : x.words.join(' '), // реплика другого человека — с заглавной
+      unsure: !x.part || !x.part.ref || !!x.part.ref.short,
+    })),
+  });
+  function resolvePending() {
+    for (const tx of texts) if (tx.pending) { build(tx); tell(msg(tx)); }
   }
 
-  voice.on('open', () => {
-    open = newPhrase();
-    stt.activityStart();
-  });
-  voice.on('audio', (pcm) => { seconds += pcm.length / 16000; stt.audio(pcm); });
-  voice.on('hint', (id) => { hint = id; showInterim(); });
-  voice.on('cut', (seg) => {
-    const p = open;
-    stt.boundary();
-    open = newPhrase();
-    interim = '';
-    endPhrase(p, seg);
-    showInterim();
-  });
-  voice.on('close', (seg) => {
-    const p = open;
-    stt.activityEnd();
-    open = null;
-    interim = '';
-    hint = null;
-    endPhrase(p, seg);
-    showInterim();
-  });
+  const who = (x) => (x.part ? x.part.speaker : guessSpeaker());
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  const showInterim = () => tell({ type: 'interim', text: interim, speaker: guessSpeaker() });
 
   stt.on('interim', (text) => {
-    if (open && !open.firstAt && text) { open.firstAt = Date.now(); lat.first.push(open.firstAt - open.openedAt); }
-    interim = text;
+    if (text && !interim) {
+      const onset = voice.seg?.spans?.[0]?.[0];
+      if (onset !== undefined) lat.first.push(Math.round((now() - onset / RATE) * 1000));
+    }
+    interim = text || '';
+    align.interim(interim, now());
+    rec?.event({ type: 'interim', t: now(), text });
     showInterim();
   });
   stt.on('final', (text) => {
-    // Готовый текст относится к самой ранней закончившейся фразе, которая
-    // ещё ждёт текста; если таких нет — к той, что звучит сейчас.
-    // Фраза, которая уже получила свой текст, уступает следующей закончившейся:
-    // обычно Gemini присылает по одному готовому куску на фразу.
-    const waiting = phrases.filter((p) => p.ended && !p.done);
-    const target = waiting.find((p) => !p.gotAt) || waiting[waiting.length - 1] || open || phrases[phrases.length - 1];
-    if (!target) return;
-    target.text = (target.text ? target.text + ' ' : '') + text.trim();
-    if (target.ended) {
-      if (!target.gotAt) { target.gotAt = Date.now(); lat.final.push(target.gotAt - target.endedAt); }
-      target.shown = true;
-      tell(msg(target));
-      clearTimeout(target.timer);
-      target.timer = setTimeout(() => seal(target), 700);
-    } else {
-      interim = '';
-      showInterim();
+    const t = now();
+    rec?.event({ type: 'final', t, text });
+    const toks = align.final(text, t, speechIn);
+    const end = lastSpeechEnd(t);
+    if (end !== null) {
+      lat.final.push(Math.round((t - end) * 1000));
+      if (align.lastArrival !== null) align.calibrate(align.lastArrival, end);
     }
+    interim = '';
+    showInterim();
+    if (!toks.length) return;
+    const tx = { id: nextText++, toks };
+    build(tx);
+    texts.push(tx);
+    if (texts.length > 150) texts.shift();
+    tell(msg(tx));
   });
 
-  // Голоса пересчитаны задним числом — обновляем затронутые фразы
+  // Голоса пересчитаны задним числом — обновляем затронутые реплики
   book.on('relabel', (changes) => {
     const items = new Set(changes.map((c) => c.item));
-    for (const p of phrases) if (p.seg && p.shown && p.seg.parts.some((x) => items.has(x.item))) tell(msg(p));
+    for (const tx of texts) if (tx.pieces.some((x) => x.part && items.has(x.part.item))) tell(msg(tx));
   });
 
   client.on('message', (data, isBinary) => {
     if (isBinary) {
-      if (data.length >= 2) voice.push(data.length % 2 ? data.subarray(0, data.length - 1) : data);
+      if (finishing || data.length < 2) return;
+      const buf = data.length % 2 ? data.subarray(0, data.length - 1) : data;
+      const pcm = new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length));
+      received += pcm.length;
+      stt.audio(pcm);   // в Gemini — как есть
+      voice.push(buf);  // детектору голосов — отдельно
+      rec?.audio(buf);
       return;
     }
     let m = null;
     try { m = JSON.parse(data.toString()); } catch { return; }
-    if (m.type === 'rename') book.rename(Number(m.speaker), m.name);
+    if (m.type === 'stop') finishSession();
+    else if (m.type === 'rename') book.rename(Number(m.speaker), m.name);
     else if (m.type === 'forget') book.forget(Number(m.speaker));
   });
+
+  // «Остановить»: микрофон уже выключен. Просим Gemini дописать последнюю
+  // фразу и ждём её (до 6 с), потом говорим браузеру, что можно закрываться.
+  let finishing = false;
+  function finishSession() {
+    if (finishing) return;
+    finishing = true;
+    voice.flush();
+    stt.end();
+    const from = Date.now();
+    let quietSince = interim ? null : Date.now();
+    const check = () => {
+      if (interim) quietSince = null; else if (quietSince === null) quietSince = Date.now();
+      const settled = quietSince !== null && Date.now() - quietSince > 1200;
+      if (settled || Date.now() - from > 6000 || client.readyState !== WebSocket.OPEN) {
+        if (interim) stt.emit('final', interim); // готовый текст так и не пришёл — оставляем, что было видно
+        resolvePending();
+        tell({ type: 'finished' });
+        return;
+      }
+      setTimeout(check, 100);
+    };
+    check();
+  }
 
   client.on('close', () => {
     voice.flush();
     stt.close();
     book.close();
+    books.delete(book);
+    rec?.close();
     const sec = Math.round((Date.now() - startedAt) / 1000);
     const people = new Set(book.items.map((x) => x.speaker)).size;
-    console.log(`Сессия закончена: ${sec} с, в распознавание ушло ${Math.round(seconds)} с звука, собеседников: ${people}`);
+    log('сессия', `Сессия закончена: ${sec} с, звука ${Math.round(now())} с, собеседников: ${people}`);
     const f = median(lat.final), s = median(lat.first);
-    if (f !== null) console.log(`  скорость: готовый текст через ${f} мс после конца фразы` + (s !== null ? `, первые слова через ${s} мс после начала речи` : '') + ' (медианы)');
+    if (f !== null) log('сессия', `скорость: готовый текст через ${f} мс после конца речи` + (s !== null ? `, первые слова через ${s} мс после начала` : '') + ` (медианы; задержка слов ${Math.round(align.lag * 1000)} мс)`);
   });
 });
 

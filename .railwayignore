@@ -1,0 +1,7 @@
+node_modules/
+.env
+models/
+voices.json
+logs/
+_backup*/
+Claude outputs/

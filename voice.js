@@ -2,9 +2,8 @@
 // «Уши» программы. Работают на этом компьютере, без интернета.
 //
 //  1. Автоусиление: тихий или дальний голос поднимается до нормальной громкости.
-//  2. Детектор речи (Silero VAD v5) решает, когда кто-то говорит. Звук в
-//     распознавание идёт непрерывно, пока идёт разговор, — слова не теряются,
-//     даже если детектор на миг «не услышал» тихую речь.
+//  2. Детектор речи (Silero VAD v5) решает, когда кто-то говорит. На текст
+//     он не влияет: звук в Gemini идёт весь, без пропусков (server.js).
 //  3. Разговор режется на фразы по коротким паузам и по смене голоса.
 //  4. Для каждой фразы считается отпечаток голоса (CAM++, 192 числа).
 //     Все отпечатки разговора заново группируются после каждой фразы, поэтому
@@ -23,7 +22,10 @@ import { Readable } from 'stream';
 const require = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MODELS_DIR = join(HERE, 'models');
-const VOICES_FILE = join(HERE, 'voices.json');
+// DATA_DIR — где хранить voices.json (на Railway — подключённый диск /data); по умолчанию папка проекта
+const DATA_DIR = process.env.DATA_DIR || HERE;
+try { mkdirSync(DATA_DIR, { recursive: true }); } catch {}
+const VOICES_FILE = join(DATA_DIR, 'voices.json');
 const RATE = 16000;
 const FRAME = 512; // 32 мс
 
@@ -49,8 +51,8 @@ const num = (v, d) => (v !== undefined && v !== '' && !Number.isNaN(Number(v)) ?
 // шумом и тихим микрофоном). Менять стоит только VOICE_MATCH и VAD_THRESHOLD.
 export const P = {
   vadThreshold: num(process.env.VAD_THRESHOLD, 0.25), // ниже — слышит тише, но чаще принимает шум за речь
-  pause: 0.3,          // пауза, после которой фраза закрывается и текст приходит, с
-  hold: num(process.env.HOLD, 3.0),       // сколько тишины ещё слать в распознавание, с
+  pause: num(process.env.PAUSE, 0.3), // пауза, после которой фраза закрывается и её текст сразу уходит на расшифровку, с
+  hold: num(process.env.HOLD, 3.0),       // после стольких секунд тишины разговор считается прерванным, с
   preroll: num(process.env.PREROLL, 1.0), // звук до срабатывания детектора, с
   maxPhrase: 12,       // длиннее фраза режется в ближайшем тихом месте
   agcTarget: 0.1,      // уровень, до которого поднимается громкость речи
@@ -63,6 +65,7 @@ export const P = {
   same: num(process.env.VOICE_MATCH, 0.45), // похожесть голосов, выше которой это один человек
   minItem: 0.8,        // фразы короче — отпечаток ненадёжен, в группировке не участвуют
   knownMargin: 0.1,    // насколько увереннее нужно быть, чтобы узнать знакомого
+  anchorTrust: num(process.env.ANCHOR_TRUST, 3), // когда у знакомого набралось столько секунд речи в разговоре, запас больше не нужен
   cannotPenalty: 0.3,  // «штраф» за склейку кусков, которые детектор счёл разными людьми
   minCluster: 3,       // секунд речи, чтобы маленькая группа точно считалась отдельным человеком
   smallSlack: 0.1,     // насколько менее похожую маленькую группу можно присоединить к большой
@@ -199,7 +202,12 @@ export class SpeakerBook extends EventEmitter {
     const conflict = (a, b) => { for (const id of a.cannot) if (b.ids.has(id)) return true; return false; };
     // Узнать знакомого из прошлых разговоров можно только при уверенном сходстве:
     // чужое имя над репликой хуже, чем «Собеседник 3»
-    const link = (i, j) => (can(i, j) ? cos(groups[i].e, groups[j].e) - (conflict(groups[i], groups[j]) ? P.cannotPenalty : 0) - (groups[i].anchor || groups[j].anchor ? P.knownMargin : 0) : -2);
+    // Запас нужен, только пока знакомый голос не прозвучал в этом разговоре:
+    // отпечаток из voices.json записан другим микрофоном и в другой комнате.
+    // Когда человек уже узнан и наговорил несколько секунд, его новые фразы
+    // сравниваются как у всех — иначе он «распадается» на новых собеседников.
+    const margin = (g) => (g.anchor && g.members.reduce((s, m) => s + Math.min(m.w, 6), 0) < P.anchorTrust ? P.knownMargin : 0);
+    const link = (i, j) => (can(i, j) ? cos(groups[i].e, groups[j].e) - (conflict(groups[i], groups[j]) ? P.cannotPenalty : 0) - Math.max(margin(groups[i]), margin(groups[j])) : -2);
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) S[i * n + j] = S[j * n + i] = link(i, j);
     // Слияние самых похожих групп, пока похожесть выше порога
     for (;;) {
@@ -221,7 +229,7 @@ export class SpeakerBook extends EventEmitter {
     for (const g of groups) {
       if (g.anchor || g.w >= P.minCluster || !big.length) continue;
       let best = null;
-      for (const b of big) { const x = cos(g.e, b.e) - (conflict(g, b) ? P.cannotPenalty : 0) - (b.anchor ? P.knownMargin : 0); if (!best || x > best.x) best = { x, b }; }
+      for (const b of big) { const x = cos(g.e, b.e) - (conflict(g, b) ? P.cannotPenalty : 0) - margin(b); if (!best || x > best.x) best = { x, b }; }
       if (best.x >= P.same - P.smallSlack) { best.b.members.push(...g.members); for (const id of g.ids) best.b.ids.add(id); for (const id of g.cannot) best.b.cannot.add(id); g.members = []; }
     }
     groups = groups.filter((g) => g.members.length);
@@ -257,7 +265,11 @@ export class SpeakerBook extends EventEmitter {
       if (!it.short) continue;
       let best = null;
       for (const { id, c } of cents) { const s = cos(it.e, c); if (!best || s > best.sim) best = { id, sim: s }; }
-      let id = best && best.sim >= P.same * 0.75 ? best.id : (it.speaker ?? prevSpeaker ?? best?.id ?? null);
+      // Если похожего голоса нет — к прежнему или предыдущему говорящему, но только
+      // если он ещё существует. Иначе короткие «ох», «да» так и оставались
+      // отдельным несуществующим собеседником, созданным в первые секунды.
+      const alive = (x) => (x !== null && x !== undefined && cents.some((c) => c.id === x) ? x : null);
+      let id = best && best.sim >= P.same * 0.75 ? best.id : (alive(it.speaker) ?? alive(prevSpeaker) ?? best?.id ?? it.speaker ?? prevSpeaker ?? null);
       if (id === null) { id = this.nextSpeaker++; this.names.set(id, { name: null, profile: null }); this.emit('speaker', this.info(id)); }
       if (it.speaker !== id) { if (it.speaker !== null) changed.push(it); it.speaker = id; }
     }
@@ -316,10 +328,9 @@ export class SpeakerBook extends EventEmitter {
 
 // ---------- Поток звука одного подключения ----------
 // События:
-//   open               — начать отправку в распознавание (activityStart)
-//   audio Int16Array   — звук (уже усиленный)
-//   cut  seg           — граница фразы: закончить и сразу начать новую (activityEnd + activityStart)
-//   close seg          — тишина, прекратить отправку (activityEnd)
+//   open               — началась речь
+//   cut  seg           — граница фразы (пауза, смена голоса, слишком длинная фраза)
+//   close seg          — наступила тишина
 //   hint id            — пока человек говорит, похоже, что это id
 // seg = {id, start, end, speech, parts: [{item, start, end, speaker}]}
 //   время в секундах от начала; speech — сколько в фразе речи;
@@ -353,6 +364,7 @@ export class VoiceTracker extends EventEmitter {
     this.lastSpeech = -1e9;
     this.nextSeg = 0;
     this.lastSpeaker = null;
+    this.lastItem = null;
     this.segmenter = makeSegmenter();
   }
 
@@ -427,12 +439,9 @@ export class VoiceTracker extends EventEmitter {
     this.seg = { id: ++this.nextSeg, start, chunks: [], length: 0, spans: [], checked: 0, splitAt: null, hint: null };
   }
 
-  addAudio(x, t) {
+  addAudio(x) {
     this.seg.chunks.push(x);
     this.seg.length += x.length;
-    const pcm = new Int16Array(x.length);
-    for (let i = 0; i < x.length; i++) pcm[i] = Math.max(-32768, Math.min(32767, Math.round(x[i] * 32767)));
-    this.emit('audio', pcm);
   }
 
   // Кадр достаточно тихий, чтобы резать длинную фразу
@@ -497,8 +506,7 @@ export class VoiceTracker extends EventEmitter {
     this.cut('change');
   }
 
-  // Граница фразы. Звук, уже ушедший в распознавание, не вернуть, поэтому
-  // при смене голоса текст фразы потом делится между частями по времени.
+  // Граница фразы (для определения голоса).
   cut(reason) {
     const seg = this.seg;
     const end = this.total;
@@ -528,7 +536,12 @@ export class VoiceTracker extends EventEmitter {
       const x = this.speechOf(seg, a, b);
       const sec = Math.min(x.length / RATE, (b - a) / RATE);
       if (sec < 0.25) {
-        if (!seg.parts.length) seg.parts.push({ item: null, start: (seg.start + a) / RATE, end: (seg.start + b) / RATE, speaker: this.lastSpeaker, seconds: sec, ref: null });
+        if (!seg.parts.length) {
+          // Слишком мало речи для отпечатка — это тот же человек, что говорил перед этим.
+          // Номер берётся у его фразы, поэтому после перегруппировки он тоже обновится.
+          const follow = this.lastItem;
+          seg.parts.push({ item: follow ? follow.id : null, start: (seg.start + a) / RATE, end: (seg.start + b) / RATE, get speaker() { return follow ? follow.speaker : null; }, seconds: sec, ref: null });
+        }
         else seg.parts[seg.parts.length - 1].end = (seg.start + b) / RATE;
         continue;
       }
@@ -537,10 +550,18 @@ export class VoiceTracker extends EventEmitter {
       // speaker читается из элемента: после перегруппировки он может измениться
       seg.parts.push({ item: it.id, start: (seg.start + a) / RATE, end: (seg.start + b) / RATE, get speaker() { return it.speaker; }, seconds: sec, ref: it });
       this.lastSpeaker = it.speaker;
+      this.lastItem = it;
     }
     seg.start /= RATE;
     seg.end /= RATE;
     delete seg.chunks;
+  }
+
+  // Сколько речи уже прозвучало в текущей фразе, с
+  speechNow() {
+    const seg = this.seg;
+    if (!seg) return 0;
+    return seg.spans.reduce((s, [a, b]) => s + Math.max(0, (b ?? this.total) - a), 0) / RATE;
   }
 
   flush() {
