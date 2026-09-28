@@ -68,16 +68,30 @@ const median = (arr) => { const s = [...arr].sort((a, b) => a - b); return s[Mat
 // рвётся, а скрытое снова видно, если выбрать «Вся комната».
 export const toDb = (rms) => (rms > 0 ? Math.round(20 * Math.log10(rms) * 10) / 10 : -120);
 const pct = (arr, q) => { const v = [...arr].sort((a, b) => a - b); return v[Math.min(v.length - 1, Math.floor(v.length * q))]; };
-let radiusDb = null; // null — вся комната
+// Порог считается от самого громкого голоса за последние минуты: тот, кто
+// сидит у устройства, звучит громче всех — его видно всегда, при любом
+// микрофоне и его усилении. «Мой радиус» — точный порог, настроенный по голосу.
+const RADIUS_GAP = { mid: 14, near: 8 }; // на сколько дБ тише «ближнего» голоса ещё показываем
+let radius = { mode: 'all', abs: null };
 let farCount = 0;
-export function setRadius(db) {
-  const next = Number.isFinite(db) ? db : null;
-  if (next === radiusDb) return;
-  radiusDb = next;
+const heard = []; // громкость реплик: {lvl, at}
+export function setRadius(mode, abs = null) {
+  const next = { mode: RADIUS_GAP[mode] || (mode === 'custom' && Number.isFinite(abs)) ? mode : 'all', abs: Number.isFinite(abs) ? abs : null };
+  if (next.mode === radius.mode && next.abs === radius.abs) return;
+  radius = next;
   touch();
   emit('transcript');
 }
-export const isFar = (st) => radiusDb !== null && !!st && Number.isFinite(st.lvl) && st.lvl < radiusDb;
+function radiusDb() {
+  if (radius.mode === 'custom') return radius.abs;
+  const gap = RADIUS_GAP[radius.mode];
+  if (!gap) return null;
+  const now = Date.now();
+  while (heard.length && now - heard[0].at > 180000) heard.shift();
+  if (heard.length < 3) return null; // пока не с чем сравнивать — показываем всё
+  return pct(heard.map((h) => h.lvl), 0.9) - gap;
+}
+export const isFar = (st, db = radiusDb()) => db !== null && !!st && Number.isFinite(st.lvl) && st.lvl < db;
 export const farHidden = () => { pieces(); return farCount; };
 // Громкость голоса по кускам по 100 мс: берём звонкие (с высотой тона) и громкие
 function voiceLevel(win) {
@@ -88,10 +102,11 @@ function voiceLevel(win) {
 }
 // Говорит ли кто-то близко прямо сейчас (для строки «сейчас»)
 export function nearNow() {
-  if (radiusDb === null || !samples.length) return true;
+  const db = radiusDb();
+  if (db === null || !samples.length) return true;
   const last = samples[samples.length - 1].t;
   const lvl = voiceLevel(samples.filter((s) => s.t >= last - 1.2));
-  return lvl === undefined || lvl >= radiusDb;
+  return lvl === undefined || lvl >= db;
 }
 
 function measure(start, end) {
@@ -234,13 +249,14 @@ export const pieces = memo(() => {
   const out = [];
   const map = personMap();
   farCount = 0;
+  const db = radiusDb();
   for (const id of order) {
     const s = segs.get(id);
     if (!s) continue;
     s.parts.forEach((p, i) => {
       const key = `${id}.${i}`;
       if (p.text && p.speaker !== null && s.stats[i] && !removed.has(key)) {
-        if (isFar(s.stats[i])) { farCount++; return; }
+        if (isFar(s.stats[i], db)) { farCount++; return; }
         out.push({ key, at: s.at, ...p, raw: p.speaker, speaker: map.get(p.speaker) ?? p.speaker, stats: s.stats[i] });
       }
     });
@@ -308,6 +324,7 @@ function handleSegment(m) {
       const mine = pieces().filter((x) => x.speaker === person && x.stats.rms);
       const usual = mine.length >= 3 ? mine.reduce((a, x) => a + x.stats.rms, 0) / mine.length : 0;
       st.tone = usual && st.rms ? (st.rms / usual > 1.8 ? 'громко' : st.rms / usual < 0.5 ? 'тихо' : '') : '';
+      if (Number.isFinite(st.lvl) && p.text && !s.stats[i]) heard.push({ lvl: st.lvl, at: Date.now() });
       s.stats[i] = st;
     }
     const sp = getSpeaker(p.speaker ?? 0);

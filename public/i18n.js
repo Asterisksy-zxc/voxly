@@ -405,6 +405,9 @@ const ROWS = [
   ['Голос почти не слышно — подойдите ближе или проверьте микрофон и попробуйте ещё раз', 'The voice is barely audible — move closer or check the microphone and try again', 'Дауыс әрең естіледі — жақынырақ келіңіз немесе микрофонды тексеріп, қайталап көріңіз'],
   ['Радиус настроен: речь тише этого голоса скрывается', 'Radius set: speech quieter than this voice is hidden', 'Радиус бапталды: осы дауыстан ақырын сөз жасырылады'],
   ['скрыто издалека:', 'hidden (far away):', 'алыстан жасырылған:'],
+  ['Скрывать дальний конец зала', 'Hide the far end of the room', 'Залдың алыс бөлігін жасыру'],
+  ['Только тех, кто у самого устройства', 'Only people right by the device', 'Тек құрылғының қасындағыларды'],
+  ['Кого показывать', 'Who to show', 'Кімді көрсету'],
 ];
 for (const [ru, en, kk] of ROWS) { DICT.en[ru] = en; DICT.kk[ru] = kk; }
 
