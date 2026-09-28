@@ -3755,3 +3755,53 @@ h3 .vx {
   .invite-side { width: 100%; }
   .invite-actions > * { flex: 1 1 100%; }
 }
+
+
+/* =====================================================================
+   Настройки → Микрофон: радиус распознавания
+   ===================================================================== */
+.card-heading-icon.radius { color: var(--coral); background: var(--coral-soft); }
+
+.settings-content > .settings-card + .settings-card {
+  margin-top: 18px;
+}
+
+.radius-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.radius-option {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--ink);
+  background: #fff;
+  text-align: left;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.radius-option strong {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.radius-option small {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.radius-option:hover {
+  border-color: var(--line-2);
+  transform: translateY(-1px);
+}
+
+.radius-option.active {
+  border-color: var(--coral);
+  background: var(--coral-soft);
+  box-shadow: 0 0 0 2px rgba(210, 105, 79, 0.25);
+}

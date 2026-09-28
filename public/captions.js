@@ -60,6 +60,40 @@ export const order = [];            // порядок фраз
 const median = (arr) => { const s = [...arr].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
 
 // Замеры за время одной реплики
+/* ---------- Радиус распознавания ---------- */
+// Один микрофон не знает расстояния, но чем дальше человек, тем тише его голос
+// доходит до микрофона (шумоподавление и автоусиление браузера выключены).
+// У каждой реплики есть громкость голоса (lvl, дБ); тише порога — «издалека»,
+// такая речь не показывается. В Gemini звук идёт весь, как раньше, — текст не
+// рвётся, а скрытое снова видно, если выбрать «Вся комната».
+export const toDb = (rms) => (rms > 0 ? Math.round(20 * Math.log10(rms) * 10) / 10 : -120);
+const pct = (arr, q) => { const v = [...arr].sort((a, b) => a - b); return v[Math.min(v.length - 1, Math.floor(v.length * q))]; };
+let radiusDb = null; // null — вся комната
+let farCount = 0;
+export function setRadius(db) {
+  const next = Number.isFinite(db) ? db : null;
+  if (next === radiusDb) return;
+  radiusDb = next;
+  touch();
+  emit('transcript');
+}
+export const isFar = (st) => radiusDb !== null && !!st && Number.isFinite(st.lvl) && st.lvl < radiusDb;
+export const farHidden = () => { pieces(); return farCount; };
+// Громкость голоса по кускам по 100 мс: берём звонкие (с высотой тона) и громкие
+function voiceLevel(win) {
+  const voiced = win.filter((s) => s.f0 && s.rms >= 0.01);
+  const use = voiced.length >= 2 ? voiced : win.filter((s) => s.rms >= 0.01);
+  if (use.length) return toDb(pct(use.map((s) => s.rms), 0.75));
+  return win.length ? toDb(Math.max(...win.map((s) => s.rms))) : undefined;
+}
+// Говорит ли кто-то близко прямо сейчас (для строки «сейчас»)
+export function nearNow() {
+  if (radiusDb === null || !samples.length) return true;
+  const last = samples[samples.length - 1].t;
+  const lvl = voiceLevel(samples.filter((s) => s.t >= last - 1.2));
+  return lvl === undefined || lvl >= radiusDb;
+}
+
 function measure(start, end) {
   const win = samples.filter((s) => s.t >= start - 0.1 && s.t <= end + 0.1);
   const loud = win.filter((s) => s.rms >= 0.01);
@@ -69,6 +103,7 @@ function measure(start, end) {
     centroids: win.filter((s) => s.f0 && s.centroid).map((s) => Math.round(s.centroid)),
     highs: win.filter((s) => s.f0 && s.high).map((s) => Math.round(s.high * 1000) / 1000),
     rms: loud.length ? Math.round(loud.reduce((a, s) => a + s.rms, 0) / loud.length * 1e5) / 1e5 : 0,
+    lvl: voiceLevel(win),
   };
 }
 
@@ -198,12 +233,14 @@ const removed = new Set();
 export const pieces = memo(() => {
   const out = [];
   const map = personMap();
+  farCount = 0;
   for (const id of order) {
     const s = segs.get(id);
     if (!s) continue;
     s.parts.forEach((p, i) => {
       const key = `${id}.${i}`;
       if (p.text && p.speaker !== null && s.stats[i] && !removed.has(key)) {
+        if (isFar(s.stats[i])) { farCount++; return; }
         out.push({ key, at: s.at, ...p, raw: p.speaker, speaker: map.get(p.speaker) ?? p.speaker, stats: s.stats[i] });
       }
     });

@@ -266,7 +266,6 @@ function renderHome() {
             <span class="hero-blob hero-blob-b" aria-hidden="true"></span>
 
             <div class="hero-copy">
-              <div class="hero-tags"><span class="hero-pill">${t('Бета')}</span><span class="hero-pill ghost">${t('Точно')}</span></div>
               <span class="hero-kicker">${t('Голос виден, а не только слышен')}</span>
               <h1>${th('title.see')}</h1>
               <p>${t('Voxly распознаёт голоса участников разговора и показывает субтитры с указанием, кто говорит, — просто и без задержек.')}</p>
@@ -274,7 +273,6 @@ function renderHome() {
                 <a class="dark-button" href="#app">${t('Попробовать бесплатно')}</a>
                 <a class="hero-outline-button" href="#how">${t('Как это работает')}</a>
               </div>
-              <span class="hero-pill hero-pill-float">${t('Без задержек')}</span>
             </div>
 
             <div class="hero-stage" aria-hidden="true">
@@ -377,6 +375,8 @@ const defaultSettings = {
   storeHistory: true,  // хранить разговор в этом браузере
   language: 'multi',
   micId: '',
+  radius: 'all',       // радиус распознавания: all | mid | near | custom
+  radiusRef: null,     // громкость голоса на границе радиуса (дБ), если настроили по голосу
 };
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -399,6 +399,8 @@ function loadSettings() {
   s.fontSize = clamp(Number(s.fontSize) || defaultSettings.fontSize, CAPTION_MIN, CAPTION_MAX);
   for (const k of ['showTimes', 'showVoice', 'storeHistory']) s[k] = s[k] !== false;
   if (typeof s.micId !== 'string') s.micId = '';
+  if (!Number.isFinite(s.radiusRef)) s.radiusRef = null;
+  if (!['all', 'mid', 'near', 'custom'].includes(s.radius) || (s.radius === 'custom' && s.radiusRef === null)) s.radius = 'all';
   return s;
 }
 
@@ -426,6 +428,15 @@ function applyCaptionSize() {
   document.documentElement.style.setProperty('--caption-size', `${state.settings.fontSize}px`);
 }
 applyCaptionSize();
+
+// Радиус распознавания → порог громкости голоса (дБ). Без настройки по голосу —
+// средние значения для ноутбука/телефона; по голосу — точнее для этого места.
+const RADIUS_DB = { near: -31, mid: -38 };
+function radiusThreshold(st = state.settings) {
+  if (st.radius === 'custom' && st.radiusRef !== null) return Math.round((st.radiusRef - 4) * 10) / 10;
+  return RADIUS_DB[st.radius] ?? null;
+}
+cap.setRadius(radiusThreshold());
 
 const $ = (sel) => document.querySelector(sel);
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -706,7 +717,8 @@ function renderTranscript() {
   for (const el of existing.values()) el.remove();
 
   const people = new Set(list.map((x) => x.speaker)).size;
-  setText($('#metaCount'), people ? `${people} ${tp(people, ['участник', 'участника', 'участников'])}` : '');
+  const far = cap.farHidden();
+  setText($('#metaCount'), [people ? `${people} ${tp(people, ['участник', 'участника', 'участников'])}` : '', far ? `${t('скрыто издалека:')} ${far}` : ''].filter(Boolean).join(' · '));
 
   renderLive(stick);
 }
@@ -718,7 +730,7 @@ function renderLive(stick) {
   const scroll = $('#transcriptScroll');
   if (!turnsEl || !scroll) return;
   if (stick === undefined) stick = isNearBottom(scroll);
-  const live = cap.state.live;
+  const live = cap.state.live.text && cap.nearNow() ? cap.state.live : { text: '', speaker: null };
   setHidden($('#emptyState'), cap.turns().length > 0 || !!live.text);
   let liveEl = $('#liveRow');
   if (!liveEl) {
@@ -935,6 +947,75 @@ function renderMicrophoneSettings() {
   </section>`;
 }
 
+function renderRadiusSettings() {
+  const cur = state.settings.radius;
+  const ref = state.settings.radiusRef;
+  const opts = [
+    ['all', t('Вся комната'), t('Показывать всех, кого слышно')],
+    ['mid', t('Средний'), t('Примерно 2–3 метра от устройства')],
+    ['near', t('Только рядом'), t('Примерно до 1 метра')],
+  ];
+  if (ref !== null) opts.push(['custom', t('Мой радиус'), `${t('Настроен по голосу')} · ${Math.round(ref)} ${t('дБ')}`]);
+  return `<section class="settings-card">
+    <div class="card-heading"><span class="card-heading-icon radius">${icon('volume')}</span><div><h2>${t('Радиус распознавания')}</h2><p>${t('Показывать только тех, кто близко к устройству')}</p></div></div>
+    <div class="radius-grid" role="radiogroup" aria-label="${t('Радиус распознавания')}">
+      ${opts.map(([id, title, sub]) => `<button type="button" class="radius-option ${cur === id ? 'active' : ''}" role="radio" aria-checked="${cur === id}" data-radius="${id}"><strong>${title}</strong><small>${sub}</small></button>`).join('')}
+    </div>
+    <div class="mic-test-row"><button class="ghost-button" type="button" data-action="radius-calibrate" id="radiusCalBtn">${icon('mic')}${t('Настроить по голосу')}</button><small id="radiusHint">${t('Попросите самого дальнего человека, которого нужно слышать, говорить 5 секунд со своего места.')}</small></div>
+    <div class="settings-note">${icon('info')}<span>${t('Устройство не знает расстояния, но чем дальше человек, тем тише его голос доходит до микрофона. Более тихая речь скрывается из чата — не удаляется: выберите «Вся комната», и она снова появится. Лучше всего радиус работает с выносным или направленным микрофоном, который стоит ближе к нужным людям.')}</span></div>
+  </section>`;
+}
+
+let radiusCal = null;
+async function calibrateRadius() {
+  if (radiusCal) return;
+  if (cap.state.running) return showToast(t('Остановите разговор, чтобы настроить радиус'));
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return showToast(t('Микрофон доступен только по https:// или на localhost'));
+  if (micTest) stopMicTest();
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia(cap.micConstraints(state.settings.micId)); }
+  catch { return showToast(t('Нет доступа к микрофону. Разрешите его в настройках браузера.')); }
+  const ctx = new AudioContext();
+  const analyser = ctx.createAnalyser();
+  analyser.fftSize = 2048;
+  ctx.createMediaStreamSource(stream).connect(analyser);
+  const buf = new Float32Array(analyser.fftSize);
+  const levels = [];
+  const hint = $('#radiusHint');
+  if (hint) hint.textContent = t('Говорите обычным голосом 5 секунд…');
+  radiusCal = { stream, ctx };
+  const started = Date.now();
+  const timer = setInterval(() => {
+    analyser.getFloatTimeDomainData(buf);
+    let e = 0;
+    for (const v of buf) e += v * v;
+    const rms = Math.sqrt(e / buf.length);
+    if (rms >= 0.01) levels.push(rms);
+    drawSignal(Math.min(1, Math.sqrt(rms) * 2.5));
+    const btn = $('#radiusCalBtn');
+    const left = Math.max(0, 5 - Math.floor((Date.now() - started) / 1000));
+    if (btn) btn.innerHTML = `${icon('mic')}${t('Слушаю…')} ${left}`;
+    if (Date.now() - started < 5000) return;
+    clearInterval(timer);
+    stream.getTracks().forEach((tr) => tr.stop());
+    ctx.close().catch(() => {});
+    radiusCal = null;
+    drawSignal(0);
+    if (levels.length < 8) {
+      showToast(t('Голос почти не слышно — подойдите ближе или проверьте микрофон и попробуйте ещё раз'));
+      render();
+      return;
+    }
+    levels.sort((a, b) => a - b);
+    state.settings.radiusRef = cap.toDb(levels[Math.floor(levels.length * 0.6)]);
+    state.settings.radius = 'custom';
+    saveSettings();
+    cap.setRadius(radiusThreshold());
+    render();
+    showToast(t('Радиус настроен: речь тише этого голоса скрывается'));
+  }, 100);
+}
+
 function renderRecognitionSettings() {
   return `<section class="settings-card">
     <div class="card-heading"><span class="card-heading-icon language">${icon('message')}</span><div><h2>${t('Распознавание')}</h2><p>${t('Язык разговора')}</p></div></div>
@@ -1054,7 +1135,7 @@ async function downloadQr() {
 }
 
 function renderSettingsContent() {
-  if (state.activeSettings === 'microphone') return renderMicrophoneSettings();
+  if (state.activeSettings === 'microphone') return renderMicrophoneSettings() + renderRadiusSettings();
   if (state.activeSettings === 'recognition') return renderRecognitionSettings();
   if (state.activeSettings === 'voices') return renderVoiceSettings();
   if (state.activeSettings === 'data') return renderDataSettings();
@@ -1378,6 +1459,15 @@ function bindEvents() {
     });
   });
 
+  document.querySelectorAll('[data-radius]').forEach((button) => {
+    button.addEventListener('click', () => {
+      state.settings.radius = button.dataset.radius;
+      saveSettings();
+      cap.setRadius(radiusThreshold());
+      document.querySelectorAll('[data-radius]').forEach((b) => { const on = b === button; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); });
+    });
+  });
+
   document.querySelectorAll('[data-toggle]').forEach((button) => {
     button.addEventListener('click', () => {
       const key = button.dataset.toggle;
@@ -1428,6 +1518,7 @@ function bindEvents() {
         return;
       }
       if (action === 'download-qr') { downloadQr(); return; }
+      if (action === 'radius-calibrate') { calibrateRadius(); return; }
       if (action === 'toggle-menu') {
         const nav = document.querySelector('#siteNav');
         const open = nav.classList.toggle('menu-open');
