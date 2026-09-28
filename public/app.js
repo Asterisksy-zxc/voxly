@@ -429,29 +429,14 @@ function applyCaptionSize() {
 }
 applyCaptionSize();
 
-// Радиус распознавания. «Средний» и «Только рядом» считаются от самого громкого
-// (ближнего) голоса — работают с любым микрофоном; «Мой радиус» — точный порог по голосу.
-function applyRadius(st = state.settings) {
-  cap.setRadius(st.radius, st.radius === 'custom' && st.radiusRef !== null ? Math.round((st.radiusRef - 4) * 10) / 10 : null);
+// Радиус распознавания → порог громкости голоса (дБ). Без настройки по голосу —
+// средние значения для ноутбука/телефона; по голосу — точнее для этого места.
+const RADIUS_DB = { near: -31, mid: -38 };
+function radiusThreshold(st = state.settings) {
+  if (st.radius === 'custom' && st.radiusRef !== null) return Math.round((st.radiusRef - 4) * 10) / 10;
+  return RADIUS_DB[st.radius] ?? null;
 }
-function radiusOptions() {
-  const opts = [
-    ['all', t('Вся комната'), t('Показывать всех, кого слышно')],
-    ['mid', t('Средний'), t('Скрывать дальний конец зала')],
-    ['near', t('Только рядом'), t('Только тех, кто у самого устройства')],
-  ];
-  if (state.settings.radiusRef !== null) opts.push(['custom', t('Мой радиус'), `${t('Настроен по голосу')} · ${Math.round(state.settings.radiusRef)} ${t('дБ')}`]);
-  return opts;
-}
-function setRadiusMode(mode) {
-  state.settings.radius = mode;
-  saveSettings();
-  applyRadius();
-  document.querySelectorAll('[data-radius]').forEach((b) => { const on = b.dataset.radius === mode; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); });
-  const sel = document.getElementById('radiusSelect');
-  if (sel && sel.value !== mode) sel.value = mode;
-}
-applyRadius();
+cap.setRadius(radiusThreshold());
 
 const $ = (sel) => document.querySelector(sel);
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -595,9 +580,6 @@ function renderApp() {
             <p class="quiet-note" id="quietNote" hidden>${t('Почти не слышно — проверьте микрофон в настройках.')}</p>
             <label class="lang-field"><span>${t('Язык разговора')}</span>
               <select id="langSelect">${languages().map(([v, label]) => `<option value="${v}" ${state.settings.language === v ? 'selected' : ''}>${label}</option>`).join('')}</select>
-            </label>
-            <label class="lang-field"><span>${t('Кого показывать')}</span>
-              <select id="radiusSelect">${radiusOptions().map(([v, title]) => `<option value="${v}" ${state.settings.radius === v ? 'selected' : ''}>${title}</option>`).join('')}</select>
             </label>
           </section>
           <div class="participants-title"><h2>${t('Участники')}</h2><span id="participantsCount"></span></div>
@@ -911,7 +893,6 @@ function copyTranscript() {
 
 function mountApp() {
   $('#langSelect').addEventListener('change', (e) => updateSetting('language', e.target.value));
-  $('#radiusSelect')?.addEventListener('change', (e) => setRadiusMode(e.target.value));
   updateListenCard();
   renderTranscript();
   renderParticipants();
@@ -968,7 +949,13 @@ function renderMicrophoneSettings() {
 
 function renderRadiusSettings() {
   const cur = state.settings.radius;
-  const opts = radiusOptions();
+  const ref = state.settings.radiusRef;
+  const opts = [
+    ['all', t('Вся комната'), t('Показывать всех, кого слышно')],
+    ['mid', t('Средний'), t('Примерно 2–3 метра от устройства')],
+    ['near', t('Только рядом'), t('Примерно до 1 метра')],
+  ];
+  if (ref !== null) opts.push(['custom', t('Мой радиус'), `${t('Настроен по голосу')} · ${Math.round(ref)} ${t('дБ')}`]);
   return `<section class="settings-card">
     <div class="card-heading"><span class="card-heading-icon radius">${icon('volume')}</span><div><h2>${t('Радиус распознавания')}</h2><p>${t('Показывать только тех, кто близко к устройству')}</p></div></div>
     <div class="radius-grid" role="radiogroup" aria-label="${t('Радиус распознавания')}">
@@ -1023,7 +1010,7 @@ async function calibrateRadius() {
     state.settings.radiusRef = cap.toDb(levels[Math.floor(levels.length * 0.6)]);
     state.settings.radius = 'custom';
     saveSettings();
-    applyRadius();
+    cap.setRadius(radiusThreshold());
     render();
     showToast(t('Радиус настроен: речь тише этого голоса скрывается'));
   }, 100);
@@ -1473,7 +1460,12 @@ function bindEvents() {
   });
 
   document.querySelectorAll('[data-radius]').forEach((button) => {
-    button.addEventListener('click', () => setRadiusMode(button.dataset.radius));
+    button.addEventListener('click', () => {
+      state.settings.radius = button.dataset.radius;
+      saveSettings();
+      cap.setRadius(radiusThreshold());
+      document.querySelectorAll('[data-radius]').forEach((b) => { const on = b === button; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); });
+    });
   });
 
   document.querySelectorAll('[data-toggle]').forEach((button) => {
