@@ -42,6 +42,7 @@ const iconPaths = {
   sliders: '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  reply: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   external: '<path d="M14 5h5v5M19 5l-8 8"/><path d="M18 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
 };
 
@@ -410,6 +411,9 @@ const state = {
   settings: loadSettings(),
   renaming: false,   // пока вписывают имя, ленту не перерисовываем
   pending: false,
+  replyTo: null,     // на какую реплику собеседника отвечаем: {key, speaker, name, text}
+  draft: '',         // недописанное сообщение (не теряется при смене языка сайта)
+  forceStick: false, // после отправки — прокрутить ленту вниз
 };
 
 // сначала читаем сохранённую историю, потом включаем сохранение
@@ -518,6 +522,11 @@ function avatarText(id) {
   return (sp.name.trim()[0] || '?').toUpperCase();
 }
 
+// Кто пишет сообщения в чате. Пока заглушка — имя «Адам»; потом тут будет
+// имя из профиля/настроек.
+const myName = () => t('Адам');
+const myInitial = () => (myName().trim()[0] || '?').toUpperCase();
+
 function routeFromHash() {
   const hash = window.location.hash.replace('#', '') || 'home';
   if (['app', 'chat', 'settings'].includes(hash)) return hash === 'chat' ? 'app' : hash;
@@ -597,6 +606,17 @@ function renderApp() {
             <p class="empty-state" id="emptyState">${t('Здесь появится текст разговора. Каждый собеседник получит свой цвет. Нажмите на имя над репликой, чтобы подписать человека, — программа запомнит его голос.')}</p>
             <div id="turns" aria-live="polite"></div>
           </div>
+          <form class="composer" id="composer" autocomplete="off">
+            <div class="reply-preview" id="replyPreview" hidden>
+              <div class="reply-body"><strong id="replyName"></strong><span id="replyText"></span></div>
+              <button type="button" class="row-icon" id="replyCancel" aria-label="${t('Отменить ответ')}" title="${t('Отменить ответ')}">${icon('close')}</button>
+            </div>
+            <div class="composer-row">
+              <span class="message-avatar own-avatar" aria-hidden="true">${escapeHtml(myInitial())}</span>
+              <textarea id="composerInput" rows="1" maxlength="2000" enterkeyhint="send" placeholder="${t('Напишите собеседнику…')}" aria-label="${t('Сообщение собеседнику')}"></textarea>
+              <button type="submit" class="composer-send" id="composerSend" aria-label="${t('Отправить')}" title="${t('Отправить')}">${icon('send')}</button>
+            </div>
+          </form>
           <footer class="transcript-footer">
             <span id="footerStatus"></span>
             <div class="footer-tools">
@@ -659,10 +679,113 @@ function rowElement(key) {
   const el = document.createElement('div');
   el.className = 'message-row';
   el.dataset.key = key;
-  el.innerHTML = '<span class="message-avatar" aria-hidden="true"></span><div class="message-bubble"><div class="message-meta"><button type="button" class="speaker who"></button><span class="confirmed" hidden>✓</span><span class="voice-desc"></span><span class="message-time"></span></div><div class="message-text"></div></div>';
+  el.innerHTML = `<span class="message-avatar" aria-hidden="true"></span><div class="message-bubble"><div class="message-meta"><button type="button" class="speaker who"></button><span class="confirmed" hidden>✓</span><span class="voice-desc"></span><span class="message-time"></span></div><div class="message-text"></div></div><button type="button" class="reply-button" aria-label="${t('Ответить')}" title="${t('Ответить')}">${icon('reply')}</button>`;
   const who = el.querySelector('.who');
   who.addEventListener('click', () => startRename(who, Number(who.dataset.sp)));
+  el.querySelector('.reply-button').addEventListener('click', () => setReply(el.dataset.key));
   return el;
+}
+
+// Своё (написанное) сообщение — справа, как в мессенджере
+function noteElement(key) {
+  const el = document.createElement('div');
+  el.className = 'message-row own';
+  el.dataset.key = key;
+  el.innerHTML = `<div class="message-bubble"><div class="message-meta"><span class="speaker own-name"></span><span class="typed-mark" title="${t('Написано с клавиатуры')}">${icon('keyboard')}</span><span class="message-time"></span></div><button type="button" class="reply-quote" hidden><strong></strong><span></span></button><div class="message-text"></div></div><span class="message-avatar own-avatar" aria-hidden="true"></span>`;
+  el.querySelector('.reply-quote').addEventListener('click', (e) => jumpTo(e.currentTarget.dataset.target));
+  return el;
+}
+
+function fillNote(el, note, visible) {
+  setText(el.querySelector('.own-name'), note.author || myName());
+  setText(el.querySelector('.own-avatar'), ((note.author || myName()).trim()[0] || '?').toUpperCase());
+  const q = el.querySelector('.reply-quote');
+  const r = note.reply;
+  setHidden(q, !r);
+  if (r) {
+    const name = r.speaker !== null && visible.has(r.speaker) ? label(r.speaker) : r.name;
+    setClass(q, `reply-quote ${r.speaker !== null ? colorClass(r.speaker) : ''}`);
+    setText(q.querySelector('strong'), name);
+    setText(q.querySelector('span'), r.text);
+    q.dataset.target = r.key;
+    setAttr(q, 'title', t('Показать реплику'));
+  }
+  setText(el.querySelector('.message-text'), note.text);
+  const time = el.querySelector('.message-time');
+  setHidden(time, !state.settings.showTimes);
+  setText(time, formatClock(note.at));
+}
+
+/* ---------- Написать собеседнику и ответить на реплику ---------- */
+function turnByKey(key) {
+  return cap.turns().find((x) => x.key === key || x.items.some((p) => p.key === key));
+}
+
+function setReply(key) {
+  const turn = turnByKey(key);
+  if (!turn) return;
+  state.replyTo = { key: turn.key, speaker: turn.speaker, name: label(turn.speaker), text: turn.items.map((p) => p.text).join(' ') };
+  updateReplyPreview();
+  const input = $('#composerInput');
+  if (input) input.focus({ preventScroll: true });
+}
+
+function updateReplyPreview() {
+  const box = $('#replyPreview');
+  if (!box) return;
+  const r = state.replyTo;
+  setHidden(box, !r);
+  if (!r) return;
+  setClass(box, `reply-preview ${colorClass(r.speaker)}`);
+  setText($('#replyName'), `${t('Ответ:')} ${r.name}`);
+  setText($('#replyText'), r.text);
+}
+
+// Нажали на цитату — показать исходную реплику и подсветить её
+function jumpTo(key) {
+  const turn = turnByKey(key);
+  const row = turn && document.querySelector(`.message-row[data-key="${CSS.escape(turn.key)}"]`);
+  if (!row) return showToast(t('Этой реплики больше нет в ленте'));
+  row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  row.classList.remove('flash');
+  void row.offsetWidth;
+  row.classList.add('flash');
+}
+
+function autoGrow(input) {
+  input.style.height = 'auto';
+  input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
+}
+
+function sendNote() {
+  const input = $('#composerInput');
+  if (!input) return;
+  const note = cap.addNote(input.value, { author: myName(), reply: state.replyTo });
+  if (!note) return;
+  input.value = '';
+  state.draft = '';
+  state.replyTo = null;
+  state.forceStick = true;
+  autoGrow(input);
+  updateReplyPreview();
+  input.focus({ preventScroll: true });
+}
+
+function mountComposer() {
+  const form = $('#composer');
+  const input = $('#composerInput');
+  if (!form || !input) return;
+  input.value = state.draft || '';
+  autoGrow(input);
+  updateReplyPreview();
+  input.addEventListener('input', () => { state.draft = input.value; autoGrow(input); });
+  input.addEventListener('keydown', (e) => {
+    // Enter — отправить, Shift+Enter — новая строка; Esc — отменить ответ
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendNote(); }
+    if (e.key === 'Escape' && state.replyTo) { state.replyTo = null; updateReplyPreview(); }
+  });
+  form.addEventListener('submit', (e) => { e.preventDefault(); sendNote(); });
+  $('#replyCancel').addEventListener('click', () => { state.replyTo = null; updateReplyPreview(); input.focus({ preventScroll: true }); });
 }
 
 function renderTranscript() {
@@ -670,14 +793,16 @@ function renderTranscript() {
   const scroll = $('#transcriptScroll');
   if (!turnsEl || !scroll) return;
   if (state.renaming) { state.pending = true; return; }
-  const stick = isNearBottom(scroll);
-  const list = cap.turns();
+  const stick = isNearBottom(scroll) || state.forceStick;
+  state.forceStick = false;
+  const list = cap.feed();
   const live = cap.state.live;
 
   setHidden($('#emptyState'), list.length > 0 || !!live.text);
   const pill = $('#datePill');
   setHidden(pill, !list.length);
   if (list.length) setText(pill, formatDay(list[0].at));
+  const visible = new Set(cap.turns().map((x) => x.speaker));
 
   const existing = new Map([...turnsEl.querySelectorAll('.message-row[data-key]')].map((el) => [el.dataset.key, el]));
   const statsBy = new Map();
@@ -687,6 +812,14 @@ function renderTranscript() {
   for (const turn of list) {
     let el = existing.get(turn.key);
     existing.delete(turn.key);
+    if (turn.note) {
+      if (!el) el = noteElement(turn.key);
+      fillNote(el, turn, visible);
+      const want = prev ? prev.nextSibling : turnsEl.firstChild;
+      if (el !== want) turnsEl.insertBefore(el, want);
+      prev = el;
+      continue;
+    }
     if (!el) el = rowElement(turn.key);
     const sp = cap.getSpeaker(turn.speaker);
     setClass(el, `message-row ${colorClass(turn.speaker)}`);
@@ -716,7 +849,7 @@ function renderTranscript() {
   }
   for (const el of existing.values()) el.remove();
 
-  const people = new Set(list.map((x) => x.speaker)).size;
+  const people = visible.size;
   const far = cap.farHidden();
   setText($('#metaCount'), [people ? `${people} ${tp(people, ['участник', 'участника', 'участников'])}` : '', far ? `${t('скрыто издалека:')} ${far}` : ''].filter(Boolean).join(' · '));
 
@@ -731,7 +864,7 @@ function renderLive(stick) {
   if (!turnsEl || !scroll) return;
   if (stick === undefined) stick = isNearBottom(scroll);
   const live = cap.state.live.text && cap.nearNow() ? cap.state.live : { text: '', speaker: null };
-  setHidden($('#emptyState'), cap.turns().length > 0 || !!live.text);
+  setHidden($('#emptyState'), cap.feed().length > 0 || !!live.text);
   let liveEl = $('#liveRow');
   if (!liveEl) {
     liveEl = document.createElement('div');
@@ -881,8 +1014,10 @@ function changeCaptionSize(delta) {
   applyCaptionSize();
 }
 
+const replyName = (r) => (r.speaker !== null && cap.turns().some((x) => x.speaker === r.speaker) ? label(r.speaker) : r.name);
+
 function copyTranscript() {
-  const text = cap.transcriptText({ nameOf: label });
+  const text = cap.transcriptText({ nameOf: label, replyName });
   if (!text) return showToast(t('Пока нечего копировать'));
   if (navigator.clipboard?.writeText) {
     navigator.clipboard.writeText(text).then(() => showToast(t('Текст разговора скопирован'))).catch(() => showToast(t('Не удалось скопировать — браузер запретил доступ к буферу')));
@@ -893,6 +1028,7 @@ function copyTranscript() {
 
 function mountApp() {
   $('#langSelect').addEventListener('change', (e) => updateSetting('language', e.target.value));
+  mountComposer();
   updateListenCard();
   renderTranscript();
   renderParticipants();
@@ -1532,7 +1668,7 @@ function bindEvents() {
       if (action === 'copy-transcript') return copyTranscript();
       if (action === 'mic-test') return micTest ? stopMicTest() : startMicTest();
       if (action === 'export-data') {
-        const text = cap.transcriptText({ nameOf: label });
+        const text = cap.transcriptText({ nameOf: label, replyName });
         if (!text) return showToast(t('Пока нечего сохранять — разговор пуст'));
         const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
         const url = URL.createObjectURL(blob);
@@ -1560,6 +1696,7 @@ function bindEvents() {
         if (label) label.textContent = t('Очистить историю');
         cap.clearHistory();
         voiceCache.clear();
+        state.replyTo = null;
         showToast(t('История разговора удалена'));
       }
     });

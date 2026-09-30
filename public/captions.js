@@ -282,12 +282,53 @@ export function removeSpeaker(id) {
 
 export const turns = memo(() => {
   const list = [];
+  let ni = 0; // написанные сообщения, которые уже «прошли» по времени
   for (const p of pieces()) {
+    // сообщение, написанное между кусками речи, разрывает реплику: ответ встаёт
+    // в ленте ровно туда, где его написали
+    let cut = false;
+    while (ni < notes.length && notes[ni].at <= p.at) { ni++; cut = true; }
     const last = list[list.length - 1];
-    if (last && last.speaker === p.speaker && last.run === p.run && p.start - last.end < 20 && !p.stats.tone) { last.items.push(p); last.end = p.end; }
+    if (!cut && last && last.speaker === p.speaker && last.run === p.run && p.start - last.end < 20 && !p.stats.tone) { last.items.push(p); last.end = p.end; }
     else list.push({ key: p.key, speaker: p.speaker, run: p.run, items: [p], end: p.end, at: p.at });
   }
   return list;
+});
+
+/* ---------- Сообщения, которые человек пишет сам ---------- */
+// Глухой отвечает собеседникам текстом прямо в чате. Сообщение может быть
+// ответом на реплику собеседника (цитата сверху). Звук, распознавание и
+// определение голосов это никак не трогает — только лента и история.
+export const notes = []; // {key, at, text, author, reply: {key, speaker, name, text} | null}
+let noteSeq = 0;
+
+export function addNote(text, { author = '', reply = null } = {}) {
+  const clean = String(text || '').replace(/\s+$/, '').replace(/^\s+/, '').slice(0, 2000);
+  if (!clean) return null;
+  const note = {
+    key: `n${Date.now().toString(36)}${(noteSeq++).toString(36)}`,
+    at: Date.now(),
+    text: clean,
+    author: String(author || ''),
+    reply: reply ? { key: String(reply.key), speaker: reply.speaker ?? null, name: String(reply.name || ''), text: String(reply.text || '').slice(0, 300) } : null,
+  };
+  notes.push(note);
+  touch();
+  saveSoon();
+  emit('transcript');
+  return note;
+}
+
+// Лента целиком: реплики собеседников и написанные сообщения по времени
+export const feed = memo(() => {
+  const out = [];
+  const ts = turns();
+  let i = 0, j = 0;
+  while (i < ts.length || j < notes.length) {
+    if (j >= notes.length || (i < ts.length && ts[i].at < notes[j].at)) out.push(ts[i++]);
+    else out.push({ ...notes[j++], note: true });
+  }
+  return out;
 });
 
 let run = 0; // номер запуска: время у фраз разных запусков считается с нуля
@@ -626,7 +667,7 @@ function saveNow() {
   try {
     const ids = order.slice(-400);
     const keep = new Set(ids.map(String));
-    const data = { v: 1, speakers: [...speakers.entries()], segs: ids.map((id) => [id, segs.get(id)]), removed: [...removed].filter((k) => keep.has(k.slice(0, k.lastIndexOf('.')))) };
+    const data = { v: 1, speakers: [...speakers.entries()], segs: ids.map((id) => [id, segs.get(id)]), notes: notes.slice(-200), removed: [...removed].filter((k) => keep.has(k.slice(0, k.lastIndexOf('.')))) };
     localStorage.setItem(HISTORY_KEY, JSON.stringify(data));
   } catch {}
 }
@@ -663,6 +704,12 @@ export function loadHistory() {
       segs.set(id, { ...s, parts, stats });
       order.push(id);
     }
+    for (const n of data.notes || []) {
+      if (!n?.text || !n.at) continue;
+      const reply = n.reply ? { ...n.reply, speaker: newId.has(n.reply.speaker) ? newId.get(n.reply.speaker) : null } : null;
+      notes.push({ key: String(n.key), at: n.at, text: String(n.text), author: String(n.author || ''), reply });
+    }
+    notes.sort((a, b) => a.at - b.at);
     touch();
     saveSoon();
   } catch {}
@@ -671,6 +718,7 @@ export function loadHistory() {
 export function clearHistory() {
   segs.clear();
   order.length = 0;
+  notes.length = 0;
   removed.clear();
   // говорящие текущего разговора нужны, чтобы номера с сервера совпадали
   if (!state.running) speakers.clear();
@@ -681,10 +729,15 @@ export function clearHistory() {
 }
 
 /* ---------- Текст для копирования и экспорта ---------- */
-export function transcriptText({ times = true, nameOf = (id) => getSpeaker(id).name } = {}) {
-  return turns().map((turn) => {
-    const time = times && turn.at ? `[${new Date(turn.at).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}] ` : '';
-    return `${time}${nameOf(turn.speaker)}: ${turn.items.map((p) => p.text).join(' ')}`;
+export function transcriptText({ times = true, nameOf = (id) => getSpeaker(id).name, replyName = (r) => r.name } = {}) {
+  return feed().map((item) => {
+    const time = times && item.at ? `[${new Date(item.at).toLocaleString(locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}] ` : '';
+    if (item.note) {
+      const r = item.reply;
+      const quote = r ? ` (${t('в ответ')} ${replyName(r)}: «${r.text.length > 80 ? r.text.slice(0, 80) + '…' : r.text}»)` : '';
+      return `${time}${item.author || t('Я')} ✎${quote}: ${item.text}`;
+    }
+    return `${time}${nameOf(item.speaker)}: ${item.items.map((p) => p.text).join(' ')}`;
   }).join('\n');
 }
 

@@ -2266,6 +2266,251 @@ p {
   box-shadow: none;
 }
 
+/* ---------- Написать собеседнику и ответить на реплику ---------- */
+.composer {
+  padding: 12px 16px 12px 24px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.own-avatar {
+  --c: var(--ink-2);
+}
+
+.composer-row .own-avatar {
+  width: 38px;
+  height: 38px;
+  margin-bottom: 5px;
+  font-size: 14px;
+}
+
+#composerInput {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  max-height: 180px;
+  padding: 12px 18px;
+  border: 1.5px solid var(--line-2);
+  border-radius: 24px;
+  color: var(--ink);
+  background: #fff;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1.4;
+  resize: none;
+  transition: border-color 0.18s ease, box-shadow 0.2s ease;
+}
+
+#composerInput::placeholder {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#composerInput:focus {
+  border-color: var(--coral);
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.composer-send {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  color: #fff;
+  background: var(--coral);
+  box-shadow: 0 6px 14px rgba(210, 105, 79, 0.28);
+}
+
+.composer-send:hover {
+  background: #c25a41;
+  transform: translateY(-1px);
+}
+
+.composer-send:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.composer-send svg {
+  width: 21px;
+  height: 21px;
+}
+
+/* «Ответ: Собеседник 1» над полем ввода */
+.reply-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 60px 10px 50px;
+  padding: 8px 6px 8px 12px;
+  border-left: 4px solid var(--c, var(--line-2));
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+
+.reply-body {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+}
+
+.reply-body strong,
+.reply-quote strong {
+  color: var(--c, var(--ink-2));
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.reply-body span,
+.reply-quote span {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* кнопка «Ответить» у реплики собеседника */
+.reply-button {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--muted);
+  opacity: 0;
+}
+
+.message-row:hover .reply-button,
+.reply-button:focus-visible {
+  opacity: 1;
+}
+
+.reply-button:hover {
+  color: var(--c, var(--ink));
+  background: var(--bg-alt);
+}
+
+.reply-button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+.reply-button svg {
+  width: 19px;
+  height: 19px;
+}
+
+@media (hover: none) {
+  .reply-button {
+    opacity: 0.75;
+  }
+}
+
+/* своё сообщение — справа */
+/* свой цвет — тёмный, чтобы не путать ни с одним собеседником */
+.message-row.own {
+  --c: var(--ink-2);
+  justify-content: flex-end;
+}
+
+.message-row.own .message-bubble {
+  border-right: 4px solid var(--c);
+  border-left: 1px solid var(--line);
+  border-radius: 18px 18px 6px 18px;
+  background: #f7f1e9;
+}
+
+.typed-mark {
+  display: inline-flex;
+  color: var(--muted);
+}
+
+.typed-mark svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* цитата реплики, на которую ответили */
+.reply-quote {
+  display: grid;
+  gap: 1px;
+  width: 100%;
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--c, var(--line-2));
+  border-radius: 8px;
+  text-align: left;
+  background: rgba(84, 56, 32, 0.05);
+}
+
+.reply-quote:hover {
+  background: rgba(84, 56, 32, 0.09);
+}
+
+/* нажали на цитату — исходная реплика ненадолго подсвечивается */
+.message-row.flash .message-bubble {
+  animation: reply-flash 1.6s ease;
+}
+
+@keyframes reply-flash {
+  0%, 45% { box-shadow: 0 0 0 3px var(--c, var(--orange)); }
+  100% { box-shadow: 0 3px 10px rgba(84, 56, 32, 0.05); }
+}
+
+@media (max-width: 650px) {
+  .composer {
+    padding: 10px 12px;
+  }
+
+  .composer-row {
+    gap: 8px;
+  }
+
+  .composer-row .own-avatar {
+    display: none;
+  }
+
+  #composerInput {
+    min-height: 46px;
+    padding: 11px 14px;
+    font-size: 16px;
+  }
+
+  .composer-send {
+    width: 46px;
+    height: 46px;
+  }
+
+  .reply-preview {
+    margin: 0 0 8px;
+  }
+
+  .message-row:not(.own) .message-bubble {
+    max-width: calc(100% - 76px);
+  }
+
+  .reply-button {
+    width: 30px;
+    height: 30px;
+  }
+}
+
 /* Цвета собеседников: насыщенные, читаются на светлом фоне */
 .c0 { --c: #3d63c7; }
 .c1 { --c: #c4513a; }
