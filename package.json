@@ -6,7 +6,8 @@
     "start": "node server.js",
     "build": "node server.js --models-only",
     "models": "node server.js --models-only",
-    "livetest": "node tools/livetest.mjs"
+    "livetest": "node tools/livetest.mjs",
+    "voicebench": "node tools/voicebench.mjs"
   },
   "engines": {
     "node": ">=20"
