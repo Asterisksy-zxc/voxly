@@ -314,7 +314,7 @@ wss.on('connection', (client, req) => {
   }
 
   client.on('close', () => {
-    voice.flush();
+    voice.release();
     stt.close();
     book.close();
     books.delete(book);

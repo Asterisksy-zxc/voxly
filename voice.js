@@ -92,22 +92,43 @@ export async function ensureModels() {
   }
 }
 
-let sherpa, extractor;
+// Модели загружаются один раз на весь сервер, а не на каждый разговор:
+// раньше каждое подключение держало свою копию (~60 МБ), и память закрытых
+// разговоров освобождалась лишь когда-нибудь потом.
+let sherpa, extractor, segmenter;
 export function loadEngine() {
   if (extractor) return;
   sherpa = require('sherpa-onnx-node');
-  extractor = new sherpa.SpeakerEmbeddingExtractor({ model: join(MODELS_DIR, MODELS.speaker.file), numThreads: 2, debug: false });
-}
-
-// Для каждого подключения своя копия: модель держит состояние
-function makeSegmenter() {
-  return new sherpa.OfflineSpeakerDiarization({
+  // Один поток: на фразах в 1–3 с так быстрее, чем два, и второй поток
+  // не «крутится» вхолостую, отнимая процессор у других разговоров
+  extractor = new sherpa.SpeakerEmbeddingExtractor({ model: join(MODELS_DIR, MODELS.speaker.file), numThreads: 1, debug: false });
+  // Детектор смены голоса не помнит прошлых вызовов — одна копия на всех
+  segmenter = new sherpa.OfflineSpeakerDiarization({
     segmentation: { pyannote: { model: join(MODELS_DIR, MODELS.segmentation.file) }, numThreads: 1 },
     embedding: { model: join(MODELS_DIR, MODELS.speaker.file), numThreads: 1 },
     clustering: { numClusters: -1, threshold: P.local },
     minDurationOn: 0.1,
     minDurationOff: 0.1,
   });
+}
+
+// Детектор речи помнит, что звучало только что, поэтому у каждого разговора
+// свой. После разговора он сбрасывается и достаётся следующему (~12 МБ каждый).
+const spareVads = [];
+function takeVad() {
+  return spareVads.pop() || new sherpa.Vad({
+    sileroVad: {
+      model: join(MODELS_DIR, MODELS.vad.file),
+      threshold: P.vadThreshold,
+      minSilenceDuration: P.pause,
+      minSpeechDuration: 0.1,
+      windowSize: FRAME,
+      maxSpeechDuration: 30,
+    },
+    sampleRate: RATE,
+    numThreads: 1,
+    debug: false,
+  }, 60);
 }
 
 function embed(samples) {
@@ -336,23 +357,11 @@ export class SpeakerBook extends EventEmitter {
 //   время в секундах от начала; speech — сколько в фразе речи;
 //   parts — куски фразы с разными голосами (обычно один)
 export class VoiceTracker extends EventEmitter {
-  constructor({ book, pause = P.pause }) {
+  constructor({ book }) {
     super();
     this.book = book;
-    this.pause = pause;
-    this.vad = new sherpa.Vad({
-      sileroVad: {
-        model: join(MODELS_DIR, MODELS.vad.file),
-        threshold: P.vadThreshold,
-        minSilenceDuration: pause,
-        minSpeechDuration: 0.1,
-        windowSize: FRAME,
-        maxSpeechDuration: 30,
-      },
-      sampleRate: RATE,
-      numThreads: 1,
-      debug: false,
-    }, 60);
+    this.pause = P.pause;
+    this.vad = takeVad();
     this.pending = new Float32Array(0);
     this.ring = [];              // последние кадры до начала речи
     this.total = 0;              // обработано сэмплов
@@ -365,11 +374,11 @@ export class VoiceTracker extends EventEmitter {
     this.nextSeg = 0;
     this.lastSpeaker = null;
     this.lastItem = null;
-    this.segmenter = makeSegmenter();
   }
 
   // Int16 little-endian 16 кГц моно
   push(buf) {
+    if (!this.vad) return; // разговор уже закрыт
     const n = buf.length >> 1;
     const f = new Float32Array(this.pending.length + n);
     f.set(this.pending);
@@ -493,7 +502,7 @@ export class VoiceTracker extends EventEmitter {
     }
 
     const a = Math.max(from, len - P.look * RATE);
-    const turns = this.segmenter.process(this.samples(seg, a, len)).map((t) => ({ s: a + t.start * RATE, e: a + t.end * RATE, k: t.speaker }));
+    const turns = segmenter.process(this.samples(seg, a, len)).map((t) => ({ s: a + t.start * RATE, e: a + t.end * RATE, k: t.speaker }));
     if (turns.length < 2) return;
     // последний говорящий: тот, кто звучит в самом конце окна
     const tail = turns.filter((t) => t.e > len - 0.3 * RATE).sort((x, y) => y.e - x.e)[0];
@@ -566,5 +575,14 @@ export class VoiceTracker extends EventEmitter {
 
   flush() {
     if (this.streaming) this.closeStream();
+  }
+
+  // Разговор закончен: детектор речи — следующему подключению
+  release() {
+    if (!this.vad) return;
+    this.flush();
+    this.vad.reset();
+    spareVads.push(this.vad);
+    this.vad = null;
   }
 }
