@@ -135,7 +135,8 @@ function embed(samples) {
   const s = extractor.createStream();
   s.acceptWaveform({ sampleRate: RATE, samples });
   s.inputFinished();
-  return normalize(Float32Array.from(extractor.compute(s)));
+  // false — обычный буфер вместо внешнего: Electron (Voxly для Windows) внешние запрещает
+  return normalize(Float32Array.from(extractor.compute(s, false)));
 }
 function normalize(v) {
   let n = 0;
@@ -230,7 +231,13 @@ export class SpeakerBook extends EventEmitter {
     const margin = (g) => (g.anchor && g.members.reduce((s, m) => s + Math.min(m.w, 6), 0) < P.anchorTrust ? P.knownMargin : 0);
     const link = (i, j) => (can(i, j) ? cos(groups[i].e, groups[j].e) - (conflict(groups[i], groups[j]) ? P.cannotPenalty : 0) - Math.max(margin(groups[i]), margin(groups[j])) : -2);
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) S[i * n + j] = S[j * n + i] = link(i, j);
-    // Слияние самых похожих групп, пока похожесть выше порога
+    // Слияние самых похожих групп, пока похожесть выше порога.
+    // Похожесть групп — средняя похожесть их фраз попарно («средняя связь»):
+    // у группы хранится среднее отпечатков БЕЗ нормировки, и cos(a.e, b.e)
+    // равно средней похожести фраз из a и из b. Раньше среднее нормировалось,
+    // и похожесть больших групп завышалась: у двух разных людей она
+    // поднималась с 0,34 (по фразам) до 0,44–0,46 — к самому порогу, и
+    // минуте на второй разговора все реплики «слипались» в одного человека.
     for (;;) {
       let bi = -1, bj = -1, bs = -2;
       for (let i = 0; i < n; i++) if (alive[i]) for (let j = i + 1; j < n; j++) if (alive[j] && S[i * n + j] > bs) { bs = S[i * n + j]; bi = i; bj = j; }
@@ -239,7 +246,7 @@ export class SpeakerBook extends EventEmitter {
       const w = a.w + b.w;
       const e = new Float32Array(a.e.length);
       for (let k = 0; k < e.length; k++) e[k] = (a.e[k] * a.w + b.e[k] * b.w) / w;
-      groups[bi] = { members: a.members.concat(b.members), anchor: a.anchor || b.anchor, e: normalize(e), w, ids: new Set([...a.ids, ...b.ids]), cannot: new Set([...a.cannot, ...b.cannot]) };
+      groups[bi] = { members: a.members.concat(b.members), anchor: a.anchor || b.anchor, e, w, ids: new Set([...a.ids, ...b.ids]), cannot: new Set([...a.cannot, ...b.cannot]) };
       alive[bj] = 0;
       for (let k = 0; k < n; k++) if (alive[k] && k !== bi) S[bi * n + k] = S[k * n + bi] = link(bi, k);
     }
