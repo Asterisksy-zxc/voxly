@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Voxly</string>
+    <string name="title_activity_main">Voxly</string>
+    <string name="package_name">kz.voxly.app</string>
+    <string name="custom_url_scheme">kz.voxly.app</string>
+</resources>
