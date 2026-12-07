@@ -9,7 +9,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..');
 const OUT = join(HERE, 'server');
 
-const FILES = ['server.js', 'voice.js', 'gemini.js', 'align.js', 'log.js', 'keyterms.txt', 'package.json'];
+const FILES = ['server.js', 'voice.js', 'gemini.js', 'align.js', 'tunnel.js', 'log.js', 'keyterms.txt', 'package.json'];
 const DIRS = ['sign', 'public', 'models', 'node_modules'];
 
 for (const d of ['models', 'node_modules']) {

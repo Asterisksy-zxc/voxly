@@ -22,6 +22,7 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { ensureModels, loadEngine, SpeakerBook, VoiceTracker, P } from './voice.js';
 import { GeminiLive } from './gemini.js';
 import { Aligner } from './align.js';
+import { attachTunnel } from './tunnel.js';
 import { log } from './log.js';
 import { attachSign, ensureSignModel } from './sign/index.js';
 
@@ -216,6 +217,9 @@ app.delete('/api/voices', (req, res) => {
 
 // ---------- Жесты ----------
 signWss = attachSign(app, { codeOk, geminiKey: GEMINI_KEY }).wss;
+
+// Хостинг не пропускает WebSocket — те же разговоры и жесты через обычные запросы
+attachTunnel(app, { captions: wss, sign: signWss });
 
 wss.on('connection', (client, req) => {
   const q = new URL(req.url, 'http://localhost').searchParams;
