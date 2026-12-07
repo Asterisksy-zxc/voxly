@@ -494,11 +494,13 @@ export async function start(opts = {}) {
     await audioCtx.audioWorklet.addModule(workletUrl);
     if (token !== startToken) return; // остановили во время подготовки
 
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
     let code = '';
     try { code = localStorage.getItem('voxlyCode') || ''; } catch {}
     const lang = ['multi', 'ru', 'kk', 'en'].includes(opts.lang) ? opts.lang : 'multi';
-    ws = new WebSocket(`${proto}://${location.host}/captions?lang=${lang}&code=${encodeURIComponent(code)}`);
+    // Адрес — относительно страницы: сайт может жить не в корне домена (…/hosting/p/voxly/)
+    const url = new URL(`captions?lang=${lang}&code=${encodeURIComponent(code)}`, location.href);
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(url);
     ws.binaryType = 'arraybuffer';
     state.running = true;
     state.starting = false;

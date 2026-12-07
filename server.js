@@ -73,7 +73,14 @@ function startRecording() {
 // ---------- Сервер ----------
 const app = express();
 app.use(express.static(join(HERE, 'public')));
-const server = createServer(app);
+// BASE_PATH — если сайт открыт не в корне домена (…/hosting/p/voxly/), а хостинг
+// передаёт адрес вместе с этой частью, убираем её
+const BASE_PATH = (process.env.BASE_PATH || '').replace(/\/+$/, '');
+function stripBase(req) {
+  if (BASE_PATH && (req.url + '/').startsWith(BASE_PATH + '/')) req.url = req.url.slice(BASE_PATH.length) || '/';
+}
+const server = createServer((req, res) => { stripBase(req); app(req, res); });
+server.on('upgrade', stripBase); // до WebSocketServer: он проверяет путь /captions
 const wss = new WebSocketServer({ server, path: '/captions' });
 
 const LANGS = { ru: ['ru-RU'], kk: ['kk-KZ'], en: ['en-US'], multi: [] }; // пусто = язык определяется сам

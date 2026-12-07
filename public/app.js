@@ -1187,7 +1187,7 @@ function savedCode() {
 }
 
 function inviteLink(code) {
-  return `${location.origin}/?code=${encodeURIComponent(code)}#app`;
+  return `${new URL('.', location.href).href}?code=${encodeURIComponent(code)}#app`;
 }
 
 function renderEventSettings() {
