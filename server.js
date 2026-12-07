@@ -93,13 +93,20 @@ app.use('/api', (req, res, next) => {
   next();
 });
 app.use(express.static(join(HERE, 'public')));
-const server = createServer(app);
+// BASE_PATH — если сайт открыт не в корне домена (…/hosting/p/voxly/), а хостинг
+// передаёт адрес вместе с этой частью, убираем её
+const BASE_PATH = (process.env.BASE_PATH || '').replace(/\/+$/, '');
+function stripBase(req) {
+  if (BASE_PATH && (req.url + '/').startsWith(BASE_PATH + '/')) req.url = req.url.slice(BASE_PATH.length) || '/';
+}
+const server = createServer((req, res) => { stripBase(req); app(req, res); });
 // Два потока на одном порту: /captions — звук разговора, /sign — кадры камеры
 // с жестами (весь раздел «Жесты» — в папке sign/). Звук приходит кусками
 // по ~1 КБ, кадр JPEG 224×224 — ~10 КБ.
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1 << 20 });
 let signWss = null; // появится ниже, когда известна проверка кода доступа
 server.on('upgrade', (req, socket, head) => {
+  stripBase(req);
   const path = new URL(req.url, 'http://localhost').pathname;
   const target = path === '/captions' ? wss : path === '/sign' ? signWss : null;
   if (!target) { socket.destroy(); return; }

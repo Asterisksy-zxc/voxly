@@ -17,8 +17,9 @@ export const appMode = window.VOXLY_APP || (window.voxlyDesktop ? 'desktop' : ''
 
 const configured = String(window.VOXLY_SERVER || read('voxly-server')).trim().replace(/\/+$/, '');
 // страница открыта с сайта (http/https) — сервер там же; в APK адрес страницы —
-// сама оболочка (http://localhost), сервера там нет
-const sameSite = appMode !== 'android' && /^https?:$/.test(location.protocol) ? location.origin : '';
+// сама оболочка (http://localhost), сервера там нет. Берём папку страницы, а не
+// корень домена: сайт может жить по адресу вида …/hosting/p/voxly/
+const sameSite = appMode !== 'android' && /^https?:$/.test(location.protocol) ? new URL('.', location.href).href.replace(/\/+$/, '') : '';
 
 export const serverBase = configured || sameSite;
 
@@ -42,7 +43,7 @@ export function normalizeServer(input) {
     const url = new URL(s);
     if (!/^https?:$/.test(url.protocol)) return '';
     if (bare && url.protocol === 'http:' && !url.port) url.port = '3000';
-    return url.origin;
+    return (url.origin + url.pathname).replace(/\/+$/, '');
   } catch {
     return '';
   }
