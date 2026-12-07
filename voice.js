@@ -87,7 +87,8 @@ export async function ensureModels() {
       // а без неё tar такие архивы не открывает. Обычный .tar открывает любой tar
       const tar = join(MODELS_DIR, 'download.tar');
       await pipeline(body, unbzip2(), createWriteStream(tar));
-      execFileSync('tar', ['-xf', 'download.tar'], { cwd: MODELS_DIR });
+      // --no-same-owner: на хостинге под root нельзя назначить файлам владельца из архива
+      execFileSync('tar', ['--no-same-owner', '-xf', 'download.tar'], { cwd: MODELS_DIR });
       unlinkSync(tar);
     } else {
       await pipeline(body, createWriteStream(path + '.part'));
