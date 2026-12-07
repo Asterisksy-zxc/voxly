@@ -1,0 +1,19 @@
+{
+  "name": "voxly-mobile",
+  "version": "5.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Voxly для Android: интерфейс внутри приложения, сервер — Voxly на компьютере или в интернете",
+  "scripts": {
+    "www": "node prepare.mjs",
+    "sync": "node prepare.mjs && cap sync android",
+    "apk": "node build-apk.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.6.2",
+    "@capacitor/core": "8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.6.2"
+  }
+}

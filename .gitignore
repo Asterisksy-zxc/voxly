@@ -5,3 +5,8 @@ voices.json
 logs/
 _backup*/
 Claude outputs/
+apps/desktop/server/
+apps/desktop/dist/
+apps/mobile/www/
+apps/mobile/dist/
+apps/mobile/android/local.properties

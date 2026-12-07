@@ -4,71 +4,18 @@
 // настоящем движке распознавания (captions.js → сервер → voice.js + Gemini).
 
 import * as cap from './captions.js';
-import { t, th, tp, getLang, setLang, locale, LANGS as SITE_LANGS, heroScript } from './i18n.js';
+import { t, th, tp, setLang, locale, heroScript } from './i18n.js';
+import { apiUrl, serverBase, accessCode, saveAccessCode, appMode, normalizeServer, saveServer } from './config.js';
+import {
+  icon, brandMarkup, langSwitch, themeToggle, themeChoice, setTheme, modeTabs, $, escapeHtml, clamp, setText, setClass, setHidden, setAttr,
+  colorClass, ordinal, label, liveSpeaker, myName, formatTime, formatClock, showToast, runEqualizer, dbLevel,
+} from './ui.js';
+import * as signPage from './sign/page.js';
+import { clearHistory as clearSignHistory } from './sign/engine.js';
 
 const app = document.querySelector('#app');
 
-const iconPaths = {
-  qr: '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 14h2M14 18v2M18 18h2v2"/>',
-  sparkle: '<path d="m12 2 1.35 6.65L20 10l-6.65 1.35L12 18l-1.35-6.65L4 10l6.65-1.35L12 2Z"/><path d="m19 16 .55 2.45L22 19l-2.45.55L19 22l-.55-2.45L16 19l2.45-.55L19 16Z"/>',
-  volume: '<path d="M4 10v4h3l4 3V7l-4 3H4Z"/><path d="M15 9.5a4 4 0 0 1 0 5"/><path d="M17.5 7a7 7 0 0 1 0 10"/>',
-  arrowRight: '<path d="M4 12h15"/><path d="m13 6 6 6-6 6"/>',
-  arrowLeft: '<path d="M20 12H5"/><path d="m11 18-6-6 6-6"/>',
-  shield: '<path d="M12 3 19 6v5c0 4.4-2.9 8.1-7 10-4.1-1.9-7-5.6-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/>',
-  message: '<path d="M20 11.5a7.5 7.5 0 0 1-8 7.5 8.4 8.4 0 0 1-3.4-.7L4 20l1.7-3.7A7.2 7.2 0 0 1 4 11.5 7.5 7.5 0 0 1 12 4a7.5 7.5 0 0 1 8 7.5Z"/>',
-  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
-  check: '<path d="m5 12 4.2 4L19 6"/>',
-  gear: '<path d="M12 15.1a3.1 3.1 0 1 0 0-6.2 3.1 3.1 0 0 0 0 6.2Z"/><path d="m19.4 15 .1.1a1.8 1.8 0 0 1-2.6 2.6l-.1-.1a1.8 1.8 0 0 0-3.1 1.3v.2a1.8 1.8 0 0 1-3.6 0v-.2a1.8 1.8 0 0 0-3.1-1.3l-.1.1a1.8 1.8 0 0 1-2.6-2.6l.1-.1a1.8 1.8 0 0 0-1.3-3.1h-.2a1.8 1.8 0 0 1 0-3.6h.2a1.8 1.8 0 0 0 1.3-3.1l-.1-.1A1.8 1.8 0 0 1 6.9 2.2l.1.1a1.8 1.8 0 0 0 3.1-1.3v-.2a1.8 1.8 0 0 1 3.6 0V1a1.8 1.8 0 0 0 3.1 1.3l.1-.1a1.8 1.8 0 0 1 2.6 2.6l-.1.1a1.8 1.8 0 0 0 1.3 3.1h.2a1.8 1.8 0 0 1 0 3.6h-.2a1.8 1.8 0 0 0-1.3 3.1Z"/>',
-  send: '<path d="m21 3-7.2 18-3.8-8L3 9.2 21 3Z"/><path d="M10 13 21 3"/>',
-  lock: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
-  keyboard: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01M6 14h8M16 14h2"/>',
-  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
-  users: '<path d="M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20"/><circle cx="10" cy="8" r="3"/><path d="M16 11a3 3 0 1 0-1.2-5.75M18 14a3.5 3.5 0 0 1 2 3.2V20"/>',
-  database: '<ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v7c0 1.7 3.1 3 7 3s7-1.3 7-3V5M5 12v7c0 1.7 3.1 3 7 3s7-1.3 7-3v-7"/>',
-  chevronDown: '<path d="m6 9 6 6 6-6"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
-  play: '<path d="m9 6 9 6-9 6V6Z" fill="currentColor" stroke="none"/>',
-  pause: '<path d="M8 6v12M16 6v12"/>',
-  copy: '<rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
-  download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
-  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-  headphones: '<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><path d="M4 14h3v5H5a1 1 0 0 1-1-1v-4ZM20 14h-3v5h2a1 1 0 0 0 1-1v-4Z"/>',
-  star: '<path d="m12 3 2.7 5.5 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"/>',
-  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
-  phone: '<path d="M6.5 3.5 9 3l2 5-2.2 1.5a14 14 0 0 0 5.2 5.2l1.5-2.2 5 2-.5 2.5c-.3 1.5-1.7 2.5-3.2 2.4C10.2 19 5 13.8 4.5 7.2 4.4 5.7 5.4 3.8 6.5 3.5Z"/>',
-  edit: '<path d="m4 16.5-.8 4.3 4.3-.8L19 8.5 15.5 5 4 16.5Z"/><path d="m13.5 7 3.5 3.5"/>',
-  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
-  moon: '<path d="M19 15.5A7.5 7.5 0 0 1 8.5 5 7.5 7.5 0 1 0 19 15.5Z"/>',
-  sliders: '<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>',
-  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
-  close: '<path d="m6 6 12 12M18 6 6 18"/>',
-  reply: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
-  external: '<path d="M14 5h5v5M19 5l-8 8"/><path d="M18 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
-};
 
-function icon(name, className = '') {
-  const path = iconPaths[name] || iconPaths.sparkle;
-  return `<svg class="${className}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
-}
-
-iconPaths.globe = '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.6 5.2 3.6 8.5s-1.2 6.1-3.6 8.5c-2.4-2.4-3.6-5.2-3.6-8.5S9.6 5.9 12 3.5Z"/>';
-iconPaths.stop = '<rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none"/>';
-
-function brandMarkup() {
-  return `<span class="brand-name">Voxly</span>`;
-}
-
-// Выбор языка сайта: кнопка с глобусом и всплывающее меню
-function langSwitch() {
-  const cur = getLang();
-  const [, short] = SITE_LANGS.find(([c]) => c === cur);
-  return `<div class="lang-menu" data-lang-menu>
-    <button type="button" class="lang-trigger" data-action="lang-toggle" aria-haspopup="true" aria-expanded="false" aria-label="${t('Язык сайта')}">${icon('globe')}<span>${short}</span>${icon('chevronDown', 'lang-caret')}</button>
-    <div class="lang-pop" role="menu">
-      ${SITE_LANGS.map(([code, , full]) => `<button type="button" role="menuitemradio" aria-checked="${cur === code}" data-site-lang="${code}" lang="${code}" class="${cur === code ? 'active' : ''}"><span>${full}</span>${icon('check', 'lang-check')}</button>`).join('')}
-    </div>
-  </div>`;
-}
 
 function renderHeader() {
   return `
@@ -76,14 +23,14 @@ function renderHeader() {
       <a class="brand" href="#home" aria-label="${t('Voxly, на главную')}">${brandMarkup()}</a>
       <div class="nav-menu">
         <nav class="nav-links" aria-label="${t('Основная навигация')}">
-          <a class="nav-link" href="#features">${icon('volume')}<span>${t('Возможности')}</span></a>
-          <a class="nav-link" href="#how">${icon('headphones')}<span>${t('Как это работает')}</span></a>
-          <a class="nav-link" href="#reviews">${icon('star')}<span>${t('Отзывы')}</span></a>
-          <a class="nav-link" href="#pricing">${icon('sliders')}<span>${t('Тарифы')}</span></a>
-          <a class="nav-link" href="#contact">${icon('mail')}<span>${t('Контакты')}</span></a>
+          <a class="nav-link" href="#how">${t('Как это работает')}</a>
+          <a class="nav-link" href="#specs">${t('Характеристики')}</a>
+          <a class="nav-link" href="#features">${t('Возможности')}</a>
+          <a class="nav-link" href="#gestures">${t('Жесты')}</a>
+          <a class="nav-link" href="#contact">${t('Контакты')}</a>
         </nav>
         <div class="nav-actions">
-          ${langSwitch()}
+          ${themeToggle()}${langSwitch()}
           <a class="nav-action" href="#settings">${icon('gear')}<span>${t('Настройки')}</span></a>
           <a class="nav-action primary" href="#app">${icon('message')}<span>${t('Открыть чат')}</span></a>
         </div>
@@ -93,102 +40,78 @@ function renderHeader() {
   `;
 }
 
-/* ---------- Маскот и живая сцена на главной ---------- */
-// Вокси — наушники, которые ожили: чашки — это глаза (смотрят на того, кто
-// говорит, и моргают), между ними рот — звуковая волна, она «звучит», пока
-// в сцене кто-то говорит. Провод внизу — хвостик.
-function mascotSvg() {
-  const h = [8, 14, 20, 14, 8];
-  const bars = h.map((v, i) => `<rect class="m-bar b${i}" x="${107.2 + i * 5.5}" y="${166 - v * 0.375}" width="3.6" height="${v * 0.75}" rx="1.8" />`).join('');
-  return `<svg class="mascot-svg" viewBox="0 0 240 240" role="img" aria-label="${t('Вокси — маскот Voxly')}">
-    <defs>
-      <linearGradient id="mBand" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d2694f"/><stop offset="0.5" stop-color="#dd7f55"/><stop offset="1" stop-color="#d98a3a"/></linearGradient>
-      <linearGradient id="mCup" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e2805e"/><stop offset="1" stop-color="#c25b43"/></linearGradient>
-      <radialGradient id="mPlate" cx="0.38" cy="0.32" r="0.8"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#f6e7d4"/></radialGradient>
-      <linearGradient id="mWave" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d2694f"/><stop offset="1" stop-color="#d98a3a"/></linearGradient>
-    </defs>
-    <ellipse class="m-shadow" cx="120" cy="228" rx="70" ry="7" />
-    <g class="m-body">
-      <path class="m-cable" d="M170 188 C 168 204, 190 204, 192 214" />
-      <rect class="m-plug" x="186" y="212" width="12" height="10" rx="3" />
-      <rect class="m-plug-tip" x="190" y="221" width="4" height="5" rx="1.5" />
-      <path class="m-band" d="M48 132 C 44 52, 196 52, 192 132" />
-      <path class="m-band-hi" d="M66 88 C 92 58, 148 58, 174 88" />
-      <rect class="m-slider" x="40" y="104" width="16" height="22" rx="6" />
-      <rect class="m-slider" x="184" y="104" width="16" height="22" rx="6" />
-      <g class="m-cup-l">
-        <circle cx="62" cy="148" r="42" fill="url(#mCup)" class="m-cup" />
-        <circle cx="62" cy="148" r="31" fill="url(#mPlate)" class="m-plate" />
-      </g>
-      <g class="m-cup-r">
-        <circle cx="178" cy="148" r="42" fill="url(#mCup)" class="m-cup" />
-        <circle cx="178" cy="148" r="31" fill="url(#mPlate)" class="m-plate" />
-      </g>
-      <g class="m-eyes">
-        <g class="m-eye"><ellipse cx="64" cy="146" rx="10" ry="13" /><circle class="m-glint" cx="68" cy="140" r="3.6" /></g>
-        <g class="m-eye"><ellipse cx="176" cy="146" rx="10" ry="13" /><circle class="m-glint" cx="180" cy="140" r="3.6" /></g>
-      </g>
-      <ellipse class="m-cheek" cx="48" cy="166" rx="7" ry="4" />
-      <ellipse class="m-cheek" cx="192" cy="166" rx="7" ry="4" />
-      <circle class="m-led" cx="120" cy="64" r="4" />
-      <rect class="m-mouth" x="100" y="154" width="40" height="24" rx="12" />
-      <g class="m-wave" fill="url(#mWave)">${bars}</g>
-    </g>
-  </svg>`;
-}
-
+/* ---------- Главная: «консоль» с живой расшифровкой ---------- */
+// Показывает, как работает движок: слова приходят бледным черновиком, через
+// ~0,8 с после конца фразы она становится готовой; внизу видно, чей голос звучит.
+const HERO_BARS = 56;
 let heroRun = 0;
 function mountHero() {
   const lines = document.getElementById('heroLines');
   if (!lines) return;
   const run = ++heroRun;
-  const mascot = document.getElementById('heroMascot');
-  const chip = document.getElementById('heroChip');
+  const wave = document.getElementById('heroWave');
+  const clock = document.getElementById('heroClock');
+  const latency = document.getElementById('heroLatency');
+  const voices = document.querySelectorAll('.console-voice');
   const alive = () => run === heroRun && lines.isConnected;
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const secs = (v) => `${v.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 })} ${t('с')}`;
+  let elapsed = 14;
 
   const addLine = (item) => {
     const row = document.createElement('div');
-    row.className = `hero-line s${item.who}`;
-    row.innerHTML = `<span class="hero-tag">${escapeHtml(item.name)}</span><p></p>`;
+    row.className = `console-line c${item.who}`;
+    row.innerHTML = `<div class="console-line-meta"><span class="console-who">S${item.who + 1} · ${escapeHtml(item.name)}</span><span class="console-time">${formatTime(Math.floor(elapsed))}</span><span class="console-state">${t('черновик')}</span></div><p></p>`;
     lines.append(row);
-    while (lines.children.length > 2) lines.firstElementChild.remove();
-    return row.querySelector('p');
+    while (lines.children.length > 3) lines.firstElementChild.remove();
+    return row;
   };
-  const setChip = (item) => {
-    chip.querySelector('strong').textContent = `${t('Собеседник')} ${item.who + 1} · ${item.name}`;
-    chip.classList.remove('pop'); void chip.offsetWidth; chip.classList.add('pop');
+  const setVoice = (who) => {
+    voices.forEach((v) => v.classList.toggle('active', Number(v.dataset.who) === who));
+    wave.className = who === null ? 'console-wave' : `console-wave talking c${who}`;
+  };
+  const finish = (row, lag) => {
+    row.classList.add('done');
+    row.querySelector('.console-state').textContent = `${t('готово')} · ${secs(lag)}`;
+    latency.textContent = secs(lag);
   };
 
-  if (still) { // без анимаций — просто готовый разговор
-    for (const item of heroScript().slice(0, 2)) addLine(item).textContent = item.text;
+  if (still) { // без анимаций — просто готовый кусок разговора
+    for (const item of heroScript().slice(0, 3)) {
+      const row = addLine(item);
+      row.querySelector('p').textContent = item.text;
+      finish(row, 0.8);
+    }
     return;
   }
 
   (async () => {
     for (let i = 0; alive(); i = (i + 1) % heroScript().length) {
       const item = heroScript()[i];
-      if (i === 0 && lines.children.length) { for (const el of lines.children) el.classList.add('leaving'); await wait(450); lines.innerHTML = ''; }
       while (document.hidden && alive()) await wait(500);
       if (!alive()) return;
-      setChip(item);
-      mascot.classList.toggle('look-right', item.who === 1);
-      mascot.classList.add('is-talking');
-      const p = addLine(item);
-      // слова появляются бледными, как промежуточный текст, потом становятся обычными
+      setVoice(item.who);
+      const row = addLine(item);
+      const p = row.querySelector('p');
       for (const word of item.text.split(' ')) {
         if (!alive()) return;
         const w = document.createElement('span');
         w.className = 'w';
         w.textContent = word + ' ';
         p.append(w);
-        await wait(170 + Math.random() * 140);
+        const step = 170 + Math.random() * 140;
+        elapsed += step / 1000;
+        clock.textContent = formatTime(Math.floor(elapsed));
+        await wait(step);
       }
-      mascot.classList.remove('is-talking');
-      await wait(260);
-      p.classList.add('done');
-      await wait(1300);
+      setVoice(null);
+      const lag = 0.72 + Math.random() * 0.16; // как в настоящих замерах: ~0,8 с
+      await wait(lag * 1000);
+      if (!alive()) return;
+      elapsed += lag + 1.1;
+      finish(row, lag);
+      await wait(1100);
     }
   })();
 }
@@ -210,7 +133,7 @@ function mountScrollFx() {
   }
   revealObserver?.disconnect();
   if (!('IntersectionObserver' in window) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const items = document.querySelectorAll('.landing main > section:not(.hero-wrap) > *, .landing .band .home-section > *, .landing .cta-section');
+  const items = document.querySelectorAll('.landing .home-section > .container > *, .landing .cta-section > *');
   revealObserver = new IntersectionObserver((entries) => {
     for (const e of entries) if (e.isIntersecting) { e.target.classList.add('shown'); revealObserver.unobserve(e.target); }
   }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
@@ -221,138 +144,213 @@ function mountScrollFx() {
   });
 }
 
+// Заголовок раздела: номер, подпись, заголовок и пояснение
+function sectionHead(num, kicker, title, text = '') {
+  return `<div class="section-head"><span class="kicker"><b>${num}</b>${kicker}</span><h2>${title}</h2>${text ? `<p>${text}</p>` : ''}</div>`;
+}
+
 function renderHome() {
+  const script = heroScript();
+  const names = [0, 1].map((who) => script.find((x) => x.who === who)?.name || `${t('Собеседник')} ${who + 1}`);
+
+  const stats = [
+    [t('~0,8 с'), t('от конца фразы до готового текста')],
+    [t('97–98 %'), t('слов распознано на русском тесте')],
+    ['91 %', t('жестов базового словаря с первой попытки (Slovo)')],
+  ];
+
+  const lanes = [
+    ['message', t('Что сказано'), 'Gemini Live', t('Дословная расшифровка с пунктуацией. Черновик виден сразу, готовая фраза — через ~0,8 с.')],
+    ['users', t('Кто говорит'), 'Silero VAD · pyannote · CAM++', t('Детектор речи, смена голоса и «отпечаток» каждого голоса. Ошибки первых секунд исправляются задним числом.')],
+  ];
+
+  const specs = [
+    [t('Расшифровка речи'), t('Gemini Live · дословно, с пунктуацией')],
+    [t('Готовый текст'), t('~0,8 с после конца фразы')],
+    [t('Точность'), t('97–98 % слов на русском тесте')],
+    [t('Кто говорит'), t('Silero VAD · pyannote · CAM++ — без сторонних сервисов')],
+    [t('Языки'), t('русский · English · қазақша (бета) · вперемешку')],
+    [t('Звук'), t('16 кГц, моно, куски по 32 мс')],
+    [t('Обрыв связи'), t('сам переподключается и досылает звук')],
+    [t('Хранение'), t('звук и видео не записываются, история — только в браузере')],
+    [t('Нагрузка'), t('~6 % одного ядра процессора на разговор')],
+    [t('Жесты (РЖЯ)'), t('easy_sign S3D · 1598 классов · окно 32 кадра · ~0,45 с на CPU')],
+    [t('Точность жестов'), t('79 слов: 91 % с первой попытки, 99 % в тройке вариантов')],
+    [t('Озвучка'), t('фраза — Gemini, голос — системный или Gemini TTS')],
+  ];
+
   const features = [
-    ['users', '', t('Роли по именам'), t('Подпишите собеседника — «учитель», «врач», «мама». Voxly запомнит голос и узнает его в следующий раз.')],
-    ['volume', 'tone-orange', t('Работает всюду'), t('На встречах, лекциях, в магазине и дома. Хватит микрофона ноутбука или телефона.')],
-    ['shield', 'tone-olive', t('Голоса — на вашем устройстве'), t('Отпечатки голосов хранятся только у вас. Записи разговоров нигде не сохраняются.')],
+    ['users', t('Подписи голосов'), t('Имя сохраняется вместе с отпечатком голоса (CAM++) и узнаётся в следующих разговорах.')],
+    ['mic', t('Обычный микрофон'), t('Встроенный микрофон ноутбука или телефона. Тихая речь усиливается до ~30 дБ.')],
+    ['hand', t('Жесты → голос'), t('Камера + easy_sign (1598 жестов РЖЯ). Фраза собирается и звучит вслух; свой жест — по трём записям.')],
   ];
-
-  const steps = [
-    ['01', t('Слушаем'), t('Приложение слушает разговор через микрофон ноутбука, телефона или внешний микрофон.')],
-    ['02', t('Распознаём'), t('Определяем, сколько человек говорит, и отличаем один голос от другого.')],
-    ['03', t('Показываем'), t('На экране появляется текст с указанием, кто именно сейчас говорит.')],
-  ];
-
-  const reviews = [
-    [t('Больше не переспрашиваю по три раза — сразу вижу, кто и что сказал.'), t('Марина К.'), t('преподаватель русского языка'), t('МК'), ''],
-    [t('Дочь стала увереннее общаться на групповых встречах.'), t('Дмитрий О.'), t('родитель ребёнка с нарушением слуха'), t('ДО'), 'gold'],
-    [t('Использую на лекциях — студенты с нарушением слуха ничего не пропускают.'), t('Анна В.'), t('преподаватель'), t('АВ'), 'olive'],
-  ];
-
-  const prices = [
-    { title: t('Бесплатно'), subtitle: t('Чтобы попробовать основные возможности'), value: '0 ₸', features: [t('До 2 говорящих'), t('Субтитры в реальном времени'), t('История разговоров 7 дней')], button: t('Попробовать бесплатно'), className: '' },
-    { title: t('Плюс'), subtitle: t('Для регулярного использования'), value: '???', features: [t('До 6 говорящих'), t('Безлимитная история и экспорт'), t('Работа офлайн на устройстве')], button: t('Выбрать план'), className: 'featured', tag: t('популярный') },
-    { title: t('Свой план'), subtitle: t('Соберите план под свои задачи'), value: '???', features: [t('Выберите число говорящих и языков'), t('Подключайте только нужные функции'), t('Оплата по фактическому использованию')], button: t('Настроить план'), className: '', tag: t('гибкий'), tagClass: 'green' },
+  const facts = [
+    ['globe', t('Языки: ru · en · kk (бета) · вперемешку — определяется автоматически.')],
+    ['clock', t('Обрыв сети: переподключение до ~26 с, звук за это время досылается.')],
+    ['keyboard', t('Шрифт 16–56 px, у каждого говорящего свой цвет.')],
+    ['external', t('Работает в браузере: ноутбук, телефон, планшет — без установки.')],
   ];
 
   const contacts = [
-    ['mail', '', 'mailto:kosseboris889@gmail.com', 'Email', t('Ответим в течение рабочего дня'), 'kosseboris889@gmail.com'],
-    ['message', 'tone-orange', '', t('Онлайн-чат'), t('Прямо на сайте, без звонков'), t('В разработке')],
-    ['send', 'tone-olive', 'https://t.me/Voxlylife', 'Telegram', t('Быстрые ответы в мессенджере'), '@Voxlylife'],
+    ['mail', 'mailto:kosseboris889@gmail.com', 'Email', t('Ответим в течение рабочего дня'), 'kosseboris889@gmail.com'],
+    ['message', '', t('Онлайн-чат'), t('Прямо на сайте, без звонков'), t('В разработке')],
+    ['send', 'https://t.me/Voxlylife', 'Telegram', t('Быстрые ответы в мессенджере'), '@Voxlylife'],
   ];
+
+  // «Жесты»: та же схема, что и для речи, — камера → слово → фраза → голос
+  const signSteps = [
+    ['camera', t('Камера'), 'WebSocket /sign', t('30 кадров/с, 224×224 JPEG по WebSocket. Видео не записывается.')],
+    ['hand', t('Слово'), 'easy_sign S3D', t('Окно 32 кадра (~1 с) → один из 1598 жестов или «нет жеста». ~0,45 с на CPU.')],
+    ['message', t('Фраза'), 'Gemini', t('«ты · идти · сегодня» → «Ты идёшь сегодня?». Без ответа Gemini слова собираются по простым правилам.')],
+    ['volume', t('Голос'), 'TTS', t('Фраза звучит через 2,5 с после того, как руки опущены. Голос системный или Gemini TTS.')],
+  ];
+  const signFigures = [
+    ['79', t('слов в базовом словаре')],
+    ['91 %', t('с первой попытки (Slovo, 645 видео)')],
+    ['99 %', t('верное слово среди трёх вариантов')],
+    [t('3 записи'), t('чтобы добавить свой жест')],
+  ];
+
+  const bars = Array.from({ length: HERO_BARS }, (_, i) => `<i style="--i:${i}"></i>`).join('');
 
   return `
     <div class="landing page-enter">
       <div class="scroll-progress" id="scrollProgress" aria-hidden="true"></div>
       ${renderHeader()}
       <main>
-        <section class="hero-wrap" aria-label="${t('Voxly — живая расшифровка разговора')}">
-          <div class="hero" id="hero">
-            <svg class="hero-waves" viewBox="0 0 1200 700" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M40 150 C 260 60, 420 230, 640 150 S 1000 70, 1180 130" />
-              <path d="M60 560 C 300 470, 520 640, 760 540 S 1060 470, 1180 520" />
-            </svg>
-            <span class="hero-blob hero-blob-a" aria-hidden="true"></span>
-            <span class="hero-blob hero-blob-b" aria-hidden="true"></span>
-
+        <section class="hero" aria-label="${t('Voxly — живая расшифровка разговора')}">
+          <div class="container hero-grid">
             <div class="hero-copy">
-              <span class="hero-kicker">${t('Голос виден, а не только слышен')}</span>
+              <span class="kicker"><i class="live-dot"></i>${t('Речь → текст · жесты → голос')}</span>
               <h1>${th('title.see')}</h1>
-              <p>${t('Voxly распознаёт голоса участников разговора и показывает субтитры с указанием, кто говорит, — просто и без задержек.')}</p>
+              <p class="lead">${t('Звук с микрофона идёт двумя потоками: Gemini Live превращает его в текст, локальные модели (VAD, pyannote, CAM++) определяют, кто говорит. Готовая фраза — через ~0,8 с после паузы. Камера распознаёт жесты РЖЯ (easy_sign) и озвучивает их.')}</p>
               <div class="hero-actions">
-                <a class="dark-button" href="#app">${t('Попробовать бесплатно')}</a>
-                <a class="hero-outline-button" href="#how">${t('Как это работает')}</a>
+                <a class="dark-button" href="#app">${t('Открыть Voxly')}${icon('arrowRight')}</a>
+                <a class="ghost-button" href="#how">${t('Как это устроено')}</a>
+              </div>
+              <dl class="hero-stats">
+                ${stats.map(([value, text]) => `<div><dt>${value}</dt><dd>${text}</dd></div>`).join('')}
+              </dl>
+            </div>
+
+            <div class="console" aria-hidden="true">
+              <div class="console-bar">
+                <span class="console-live"><i></i>${t('в эфире')}</span>
+                <span class="console-clock" id="heroClock">00:14</span>
+                <span class="console-mode">${locale()} · VERBATIM</span>
+              </div>
+              <div class="console-wave" id="heroWave">${bars}</div>
+              <div class="console-lines" id="heroLines"></div>
+              <div class="console-voices">
+                ${[0, 1].map((who) => `<div class="console-voice c${who}" data-who="${who}"><span class="console-voice-name"><i></i>S${who + 1} · ${escapeHtml(names[who])}</span><span class="console-meter"><u style="--v:${who ? 0.87 : 0.91}"></u></span><code>${who ? '0.87' : '0.91'}</code></div>`).join('')}
+              </div>
+              <div class="console-status">
+                <span>VAD <b>${t('речь')}</b></span>
+                <span>CAM++ <b>2 ${t('голоса')}</b></span>
+                <span>Gemini Live <b>${t('поток')}</b></span>
+                <span>${t('задержка')} <b id="heroLatency">0,8 ${t('с')}</b></span>
               </div>
             </div>
+          </div>
+        </section>
 
-            <div class="hero-stage" aria-hidden="true">
-              <span class="hero-sun"></span>
-              <div class="mascot" id="heroMascot">${mascotSvg()}</div>
-              <span class="hero-pill hero-pill-meet">${t('Для встреч')}</span>
-              <div class="hero-chip" id="heroChip"><small>${t('Голос распознан')}</small><strong>${t('Собеседник')} 1 · ${heroScript()[0].name}</strong></div>
-              <div class="hero-card">
-                <div class="hero-card-head"><i></i>${t('прямой эфир')}</div>
-                <div class="hero-lines" id="heroLines"></div>
+        <section class="home-section" id="how">
+          <div class="container">
+            ${sectionHead('01', t('Как это работает'), t('От звука до текста — меньше секунды'), t('Две независимые линии: одна понимает, что сказано, другая — кто говорит. Потом они сводятся по времени, слово к слову.'))}
+            <div class="flow">
+              <article class="flow-node">
+                <span class="flow-step">01</span>
+                <span class="flow-tag">${t('Браузер')}</span>
+                <h3>${icon('mic')}${t('Микрофон')}</h3>
+                <p>${t('Звук 16 кГц уходит на сервер кусками по 32 мс — целиком, без обрезки.')}</p>
+              </article>
+              <span class="flow-arrow" aria-hidden="true"></span>
+              <div class="flow-lanes">
+                ${lanes.map(([ic, title, tag, text], i) => `<article class="flow-node lane"><span class="flow-step">02${i ? 'b' : 'a'}</span><span class="flow-tag">${tag}</span><h3>${icon(ic)}${title}</h3><p>${text}</p></article>`).join('')}
               </div>
+              <span class="flow-arrow" aria-hidden="true"></span>
+              <article class="flow-node">
+                <span class="flow-step">03</span>
+                <span class="flow-tag">align</span>
+                <h3>${icon('sliders')}${t('Сборка')}</h3>
+                <p>${t('Каждое слово получает того, чей голос звучал в этот момент.')}</p>
+              </article>
+              <span class="flow-arrow" aria-hidden="true"></span>
+              <article class="flow-node out">
+                <span class="flow-step">04</span>
+                <span class="flow-tag">${t('Экран')}</span>
+                <h3>${icon('message')}${t('Субтитры')}</h3>
+                <p>${t('Текст цветом собеседника: крупно, с именем и временем.')}</p>
+              </article>
             </div>
+            <div class="flow-note">${icon('shield')}<p>${t('Кто говорит, определяется прямо на компьютере, без интернета.')} ${t('В интернет уходит только звук для расшифровки текста — и нигде не сохраняется.')}</p></div>
           </div>
         </section>
 
-        <section class="home-section intro" id="features">
-          <h2>${th('intro.title')}</h2>
-          <p>${t('Технология, которая помогает быть в диалоге, а не угадывать слова по губам.')}</p>
-          <div class="feature-grid">
-            ${features.map(([ic, tone, title, text]) => `<article class="feature-card"><span class="feature-icon ${tone}">${icon(ic)}</span><h3>${title}</h3><p>${text}</p></article>`).join('')}
+        <section class="home-section alt" id="specs">
+          <div class="container specs-layout">
+            ${sectionHead('02', t('Характеристики'), t('Замеры'), t('Речь — записи совещаний AMI (2–4 человека) и свои записи; жесты — 645 видео Slovo.'))}
+            <dl class="spec-table">
+              ${specs.map(([k, v]) => `<div class="spec-row"><dt>${k}</dt><dd>${v}</dd></div>`).join('')}
+            </dl>
           </div>
         </section>
 
-        <div class="band" id="how">
-          <section class="home-section">
-            <div class="section-heading">
-              <span class="eyebrow">${t('Как это работает')}</span>
-              <h2>${t('Три простых шага до ясного разговора')}</h2>
-              <p>${t('От сказанного слова до текста на экране — меньше секунды.')}</p>
+        <section class="home-section" id="features">
+          <div class="container">
+            ${sectionHead('03', t('Возможности'), th('intro.title'))}
+            <div class="feature-grid">
+              ${features.map(([ic, title, text]) => `<article class="feature-card"><span class="feature-icon">${icon(ic)}</span><h3>${title}</h3><p>${text}</p></article>`).join('')}
             </div>
-            <div class="steps">
-              ${steps.map(([number, title, text]) => `<article class="step"><div class="step-number">${number}</div><h3>${title}</h3><p>${text}</p></article>`).join('')}
-            </div>
-          </section>
-        </div>
-
-        <section class="home-section" id="reviews">
-          <div class="section-heading">
-            <span class="eyebrow">${t('Отзывы')}</span>
-            <h2>${t('Что говорят те, кто уже пользуется Voxly')}</h2>
-          </div>
-          <div class="review-grid">
-            ${reviews.map(([text, name, role, initials, color]) => `<article class="review-card"><div class="quote-mark" aria-hidden="true">“</div><p>${text}</p><div class="review-author"><span class="author-avatar ${color}">${initials}</span><div><div class="author-name">${name}</div><div class="author-role">${role}</div></div></div></article>`).join('')}
+            <ul class="fact-list">
+              ${facts.map(([ic, text]) => `<li>${icon(ic)}<span>${text}</span></li>`).join('')}
+            </ul>
           </div>
         </section>
 
-        <div class="band" id="pricing">
-          <section class="home-section">
-            <div class="section-heading">
-              <span class="eyebrow">${t('Тарифы')}</span>
-              <h2>${t('Начните бесплатно — переходите на другой план, когда понадобится')}</h2>
+        <section class="home-section alt" id="gestures">
+          <div class="container">
+            ${sectionHead('04', t('Жесты'), t('Камера → слово → фраза → голос'), t('Жесты РЖЯ распознаются по видео с обычной камеры. Слова собираются во фразу и звучат вслух; ответ собеседника появляется субтитрами на том же экране.'))}
+            <div class="flow sign-flow">
+              ${signSteps.map(([ic, title, tag, text], i) => `${i ? '<span class="flow-arrow" aria-hidden="true"></span>' : ''}<article class="flow-node${i === signSteps.length - 1 ? ' out' : ''}"><span class="flow-step">0${i + 1}</span><span class="flow-tag">${tag}</span><h3>${icon(ic)}${title}</h3><p>${text}</p></article>`).join('')}
             </div>
-            <div class="pricing-grid">
-              ${prices.map((price) => `<article class="price-card ${price.className}"><div class="price-topline"><h3>${price.title}</h3>${price.tag ? `<span class="price-tag ${price.tagClass || ''}">${price.tag}</span>` : ''}</div><p class="price-subtitle">${price.subtitle}</p><div class="price-value">${price.value}<small>${t('/ мес')}</small></div><ul class="price-list">${price.features.map((item) => `<li>${icon('check')}<span>${item}</span></li>`).join('')}</ul><button type="button" class="${price.className === 'featured' ? 'dark-button' : 'ghost-button'}" data-action="pricing-soon">${price.button}</button></article>`).join('')}
+            <dl class="sign-figures">
+              ${signFigures.map(([value, text]) => `<div><dt>${value}</dt><dd>${text}</dd></div>`).join('')}
+            </dl>
+            <div class="sign-foot">
+              <div class="flow-note">${icon('info')}<p>${t('Распознаются отдельные слова, без грамматики РЖЯ — это разговорник, а не переводчик. Жесты Казахстана местами отличаются от российских.')}</p></div>
+              <a class="dark-button" href="#sign">${t('Открыть «Жесты»')}${icon('arrowRight')}</a>
             </div>
-          </section>
-        </div>
+          </div>
+        </section>
 
         <section class="home-section" id="contact">
-          <div class="section-heading">
-            <span class="eyebrow">${t('Связаться с нами')}</span>
-            <h2>${t('Мы на связи в текстовом формате — звонить не нужно')}</h2>
-          </div>
-          <div class="contact-grid">
-            ${contacts.map(([ic, tone, href, title, text, value]) => {
-              const inner = `<span class="contact-icon ${tone}">${icon(ic)}</span><h3>${title}</h3><p>${text}</p><span class="contact-value">${value}</span>`;
-              return `<div class="contact-card">${href ? `<a href="${href}"${href.startsWith('http') ? ' target="_blank" rel="noreferrer"' : ''}>${inner}</a>` : `<div>${inner}</div>`}</div>`;
-            }).join('')}
+          <div class="container">
+            ${sectionHead('05', t('Связаться с нами'), t('Email и Telegram'))}
+            <div class="contact-grid">
+              ${contacts.map(([ic, href, title, text, value]) => {
+                const inner = `<span class="contact-icon">${icon(ic)}</span><h3>${title}</h3><p>${text}</p><span class="contact-value">${value}</span>`;
+                return href ? `<a class="contact-card" href="${href}"${href.startsWith('http') ? ' target="_blank" rel="noreferrer"' : ''}>${inner}</a>` : `<div class="contact-card">${inner}</div>`;
+              }).join('')}
+            </div>
           </div>
         </section>
 
         <section class="cta-section">
-          <h2>${th('cta.title')}</h2>
-          <p>${t('Положите телефон или ноутбук между собеседниками — и читайте разговор.')}</p>
+          <div class="container cta-inner">
+            <div>
+              <h2>${th('cta.title')}</h2>
+              <p>${t('Микрофон — для субтитров, камера — для жестов. Звук и видео не сохраняются.')}</p>
+            </div>
+            <a class="light-button" href="#app">${t('Открыть Voxly')}${icon('arrowRight')}</a>
+          </div>
         </section>
       </main>
       <footer class="site-footer">
-        <a class="brand" href="#home">${brandMarkup()}</a>
-        <div class="footer-copy">© 2026 Voxly · <a href="mailto:kosseboris889@gmail.com">kosseboris889@gmail.com</a></div>
+        <div class="container footer-inner">
+          <a class="brand" href="#home">${brandMarkup()}</a>
+          <div class="footer-copy">© 2026 Voxly · <a href="mailto:kosseboris889@gmail.com">kosseboris889@gmail.com</a></div>
+        </div>
       </footer>
     </div>
   `;
@@ -380,7 +378,6 @@ const defaultSettings = {
   radiusRef: null,     // громкость голоса на границе радиуса (дБ), если настроили по голосу
 };
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 function loadSettings() {
   let s = { ...defaultSettings };
@@ -408,12 +405,14 @@ function loadSettings() {
 const state = {
   route: 'home',
   activeSettings: 'text',
+  settingsBack: 'app', // куда ведёт «назад» из настроек: в «Субтитры» или в «Жесты»
   settings: loadSettings(),
   renaming: false,   // пока вписывают имя, ленту не перерисовываем
   pending: false,
   replyTo: null,     // на какую реплику собеседника отвечаем: {key, speaker, name, text}
   draft: '',         // недописанное сообщение (не теряется при смене языка сайта)
   forceStick: false, // после отправки — прокрутить ленту вниз
+  panelHidden: false, // «только текст»: панель управления в чате спрятана
 };
 
 // сначала читаем сохранённую историю, потом включаем сохранение
@@ -442,79 +441,10 @@ function radiusThreshold(st = state.settings) {
 }
 cap.setRadius(radiusThreshold());
 
-const $ = (sel) => document.querySelector(sel);
-const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const colorClass = (id) => `c${(((id ?? 0) % 6) + 6) % 6}`;
 const plural = (n, one, few, many) => {
   const a = n % 10, b = n % 100;
   return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? few : many;
 };
-
-// «Собеседник N» — по порядку появления в разговоре, а не по внутреннему номеру
-function ordinal(id) {
-  const order = cap.speakerOrder();
-  return order.get(id) ?? order.size + 1;
-}
-
-/* ---------- Волна на панели записи ---------- */
-// Три мягкие волны: чем громче говорят, тем выше и живее они двигаются.
-// Когда микрофон выключен — ровная спокойная линия.
-let waveFrame = 0;
-let waveLevel = 0;
-let wavePhase = 0;
-const WAVES = [
-  { color: 'rgba(210, 105, 79, 0.9)', speed: 0.055, freq: 1.6, amp: 1, width: 2.5 },
-  { color: 'rgba(217, 138, 58, 0.6)', speed: 0.04, freq: 2.3, amp: 0.7, width: 2 },
-  { color: 'rgba(125, 145, 70, 0.45)', speed: 0.07, freq: 3.1, amp: 0.45, width: 1.6 },
-];
-
-function startWave() {
-  if (!waveFrame) waveFrame = requestAnimationFrame(drawWave);
-}
-
-function drawWave() {
-  waveFrame = 0;
-  const canvas = $('#wave');
-  if (!canvas || state.route !== 'app') return;
-  const dpr = window.devicePixelRatio || 1;
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-  }
-  const ctx = canvas.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  const running = cap.state.running;
-  const target = running ? cap.liveLevel() : 0;
-  waveLevel += (target - waveLevel) * (target > waveLevel ? 0.35 : 0.08); // быстро вверх, плавно вниз
-  wavePhase += running ? 1 + waveLevel * 3 : 0.35;
-  const mid = h / 2;
-  const maxAmp = h * 0.46;
-  const base = running ? 0.06 : 0.025;
-  document.getElementById('toggleBtn')?.style.setProperty('--lvl', waveLevel.toFixed(3));
-  for (const wv of WAVES) {
-    ctx.beginPath();
-    for (let x = 0; x <= w; x += 2) {
-      const k = x / w;
-      const env = Math.sin(Math.PI * k); // к краям волна затихает
-      const y = mid + Math.sin(k * Math.PI * 2 * wv.freq + wavePhase * wv.speed) * maxAmp * (base + waveLevel * 0.94) * wv.amp * env;
-      if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = wv.color;
-    ctx.lineWidth = wv.width;
-    ctx.lineCap = 'round';
-    ctx.stroke();
-  }
-  // когда микрофон выключен и волна успокоилась — рисуем реже, ~20 кадров в секунду
-  if (running || waveLevel > 0.002) waveFrame = requestAnimationFrame(drawWave);
-  else waveFrame = setTimeout(() => { waveFrame = 0; startWave(); }, 50);
-}
-
-function label(id) {
-  const sp = cap.getSpeaker(id);
-  return sp.name === cap.defaultName(id) ? `${t('Собеседник')} ${ordinal(id)}` : sp.name;
-}
 
 function avatarText(id) {
   const sp = cap.getSpeaker(id);
@@ -522,30 +452,13 @@ function avatarText(id) {
   return (sp.name.trim()[0] || '?').toUpperCase();
 }
 
-// Кто пишет сообщения в чате. Пока заглушка — имя «Адам»; потом тут будет
-// имя из профиля/настроек.
-const myName = () => t('Адам');
 const myInitial = () => (myName().trim()[0] || '?').toUpperCase();
 
 function routeFromHash() {
   const hash = window.location.hash.replace('#', '') || 'home';
-  if (['app', 'chat', 'settings'].includes(hash)) return hash === 'chat' ? 'app' : hash;
+  if (['app', 'chat', 'settings', 'sign'].includes(hash)) return hash === 'chat' ? 'app' : hash;
   return 'home';
 }
-
-function formatTime(totalSeconds) {
-  const minutes = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
-  const seconds = (totalSeconds % 60).toString().padStart(2, '0');
-  return `${minutes}:${seconds}`;
-}
-
-// Один форматтер на всё время: toLocaleTimeString создаёт его заново при каждом вызове
-let clockFormat = null, clockLang = '';
-const formatClock = (ts) => {
-  if (!ts) return '';
-  if (clockLang !== getLang()) { clockLang = getLang(); clockFormat = new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }); }
-  return clockFormat.format(ts);
-};
 
 function formatDay(ts) {
   const d = new Date(ts);
@@ -567,65 +480,92 @@ function updateRangeProgress(input) {
 
 /* ---------- Страница разговора ---------- */
 
+// Язык распознавания — коротким кодом для строки состояния
+const LANG_CODES = { multi: 'auto', ru: 'ru-RU', kk: 'kk-KZ', en: 'en' };
+
 function renderApp() {
   return `
-    <div class="app-page page-enter">
+    <div class="app-page page-enter ${state.panelHidden ? 'panel-hidden' : ''}">
       <header class="app-topbar">
         <a class="brand" href="#home" aria-label="${t('Voxly, на главную')}" title="${t('На главную')}">${brandMarkup()}</a>
+        ${modeTabs('app')}
+        <div class="session-strip" aria-label="${t('Состояние')}">
+          <button class="strip-toggle idle" type="button" data-action="toggle-listening" id="miniToggle" aria-label="${t('Начать слушать')}" title="${t('Начать слушать')}"><span class="orb-icon"></span></button>
+          <span class="strip-item strip-status" id="footerStatus"></span>
+          <span class="strip-item strip-mono" id="stripLang">${LANG_CODES[state.settings.language] || 'auto'}</span>
+          <span class="strip-item strip-mono" id="metaCount"></span>
+        </div>
         <span class="app-topbar-spacer"></span>
-        ${langSwitch()}
+        <div class="topbar-tools">
+          <button class="icon-button" type="button" data-action="text-smaller" aria-label="${t('Уменьшить текст')}" title="${t('Уменьшить текст')}">A−</button>
+          <button class="icon-button" type="button" data-action="text-bigger" aria-label="${t('Увеличить текст')}" title="${t('Увеличить текст')}">A+</button>
+          <button class="icon-button" type="button" data-action="copy-transcript" aria-label="${t('Скопировать весь текст разговора')}" title="${t('Скопировать текст')}">${icon('copy')}</button>
+          <button class="icon-button" type="button" data-action="toggle-panel" id="panelToggle" aria-pressed="${!state.panelHidden}" aria-label="${state.panelHidden ? t('Показать панель') : t('Скрыть панель')}" title="${state.panelHidden ? t('Показать панель') : t('Скрыть панель')}">${icon('panel')}</button>
+        </div>
+        ${themeToggle()}${langSwitch()}
         <a class="settings-button" href="#settings" aria-label="${t('Открыть настройки')}">${icon('gear')}<span>${t('Настройки')}</span></a>
       </header>
       <main class="app-layout">
-        <aside class="app-sidebar">
-          <section class="listen-card" id="listenCard">
-            <div class="listen-head">
-              <button class="listen-orb" type="button" data-action="toggle-listening" id="toggleBtn"><span class="orb-icon"></span></button>
-              <div class="listen-copy"><strong id="listenTitle"></strong><small id="listenHint"></small></div>
-              <span class="timer" id="timer">00:00</span>
+        <section class="app-stage" aria-label="${t('Живые субтитры')}">
+          <div class="transcript-scroll" id="transcriptScroll">
+            <div class="feed-column">
+              <div class="date-pill" id="datePill" hidden></div>
+              <div class="empty-state" id="emptyState">
+                <span class="kicker" id="emptyKicker">${t('Готов слушать')}</span>
+                <h1>${t('Разговор появится здесь')}</h1>
+                <div class="ghost-feed" aria-hidden="true">
+                  ${[[0, '00:00', [88, 56]], [1, '00:04', [72]], [0, '00:09', [64]]].map(([who, time, widths]) => `<div class="ghost-row c${who}"><span class="ghost-avatar">${who + 1}</span><div class="ghost-bubble"><span class="ghost-meta">S${who + 1} · ${time}</span>${widths.map((w) => `<i style="width:${w}%"></i>`).join('')}</div></div>`).join('')}
+                </div>
+                <div class="empty-actions" id="emptyActions">
+                  <button class="dark-button" type="button" data-action="toggle-listening">${icon('mic')}<span>${t('Начать слушать')}</span></button>
+                  <span class="empty-spec">${t('16 кГц · Gemini Live · ~0,8 с')}</span>
+                </div>
+              </div>
+              <div id="turns" aria-live="polite"></div>
             </div>
-            <div class="wave-box" aria-hidden="true"><canvas id="wave"></canvas></div>
+          </div>
+          <form class="composer" id="composer" autocomplete="off">
+            <div class="feed-column">
+              <div class="reply-preview" id="replyPreview" hidden>
+                <div class="reply-body"><strong id="replyName"></strong><span id="replyText"></span></div>
+                <button type="button" class="row-icon" id="replyCancel" aria-label="${t('Отменить ответ')}" title="${t('Отменить ответ')}">${icon('close')}</button>
+              </div>
+              <div class="composer-row">
+                <textarea id="composerInput" rows="1" maxlength="2000" enterkeyhint="send" placeholder="${t('Напишите собеседнику…')}" aria-label="${t('Сообщение собеседнику')}"></textarea>
+                <button type="submit" class="composer-send" id="composerSend" aria-label="${t('Отправить')}" title="${t('Отправить')}">${icon('send')}</button>
+              </div>
+            </div>
+          </form>
+        </section>
+
+        <aside class="app-panel" aria-label="${t('Управление')}">
+          <section class="control-card" id="listenCard">
+            <div class="panel-head"><span class="kicker">${t('Запись')}</span></div>
+            <button class="listen-button" type="button" data-action="toggle-listening" id="toggleBtn"><span class="orb-icon"></span><span id="listenTitle"></span></button>
+            <div class="eq" aria-hidden="true">
+              <div class="eq-head"><span class="eq-live" id="eqLive"></span><span class="eq-clock" id="timer">00:00</span><span class="eq-who" id="eqWho"></span></div>
+              <div class="eq-bars" id="eqBars"></div>
+            </div>
             <p id="statusText" role="status" aria-live="polite"></p>
             <p class="quiet-note" id="quietNote" hidden>${t('Почти не слышно — проверьте микрофон в настройках.')}</p>
             <label class="lang-field"><span>${t('Язык разговора')}</span>
               <select id="langSelect">${languages().map(([v, label]) => `<option value="${v}" ${state.settings.language === v ? 'selected' : ''}>${label}</option>`).join('')}</select>
             </label>
           </section>
-          <div class="participants-title"><h2>${t('Участники')}</h2><span id="participantsCount"></span></div>
-          <div class="participant-list" id="participantList"></div>
-          <aside class="tip-card"><h3>${t('совет')}</h3><p>${t('Нажмите «Подписать» или на имя над репликой и впишите, например, «Врач» или «Мама» — Voxly запомнит голос и узнает его в следующий раз. В первые 10–20 секунд программа знакомится с голосами.')}</p></aside>
+          <section class="voices-card">
+            <div class="panel-head"><span class="kicker">${t('Голоса')}</span><span class="panel-count" id="participantsCount"></span></div>
+            <div class="participant-list" id="participantList"></div>
+          </section>
+          <section class="session-card" aria-label="${t('Разговор')}">
+            <div class="panel-head"><span class="kicker">${t('Разговор')}</span></div>
+            <dl class="session-stats">
+              <div><dt>${t('Реплики')}</dt><dd id="statTurns">0</dd></div>
+              <div><dt>${t('Слова')}</dt><dd id="statWords">0</dd></div>
+              <div><dt>${t('Речь')}</dt><dd id="statSpeech">00:00</dd></div>
+              <div><dt>${t('Сообщения')}</dt><dd id="statNotes">0</dd></div>
+            </dl>
+          </section>
         </aside>
-
-        <section class="transcript-panel" aria-label="${t('Живые субтитры')}">
-          <header class="transcript-header">
-            <h1 class="transcript-title">${th('title.see')}</h1>
-            <div class="transcript-meta"><span id="metaCount"></span><span class="privacy-badge">${icon('lock')}${t('Голоса узнаются на этом устройстве')}</span></div>
-          </header>
-          <div class="transcript-scroll" id="transcriptScroll">
-            <div class="date-pill" id="datePill" hidden></div>
-            <p class="empty-state" id="emptyState">${t('Здесь появится текст разговора. Каждый собеседник получит свой цвет. Нажмите на имя над репликой, чтобы подписать человека, — программа запомнит его голос.')}</p>
-            <div id="turns" aria-live="polite"></div>
-          </div>
-          <form class="composer" id="composer" autocomplete="off">
-            <div class="reply-preview" id="replyPreview" hidden>
-              <div class="reply-body"><strong id="replyName"></strong><span id="replyText"></span></div>
-              <button type="button" class="row-icon" id="replyCancel" aria-label="${t('Отменить ответ')}" title="${t('Отменить ответ')}">${icon('close')}</button>
-            </div>
-            <div class="composer-row">
-              <span class="message-avatar own-avatar" aria-hidden="true">${escapeHtml(myInitial())}</span>
-              <textarea id="composerInput" rows="1" maxlength="2000" enterkeyhint="send" placeholder="${t('Напишите собеседнику…')}" aria-label="${t('Сообщение собеседнику')}"></textarea>
-              <button type="submit" class="composer-send" id="composerSend" aria-label="${t('Отправить')}" title="${t('Отправить')}">${icon('send')}</button>
-            </div>
-          </form>
-          <footer class="transcript-footer">
-            <span id="footerStatus"></span>
-            <div class="footer-tools">
-              <button class="icon-button text-size" type="button" data-action="text-smaller" aria-label="${t('Уменьшить текст')}">A−</button>
-              <button class="icon-button text-size" type="button" data-action="text-bigger" aria-label="${t('Увеличить текст')}">A+</button>
-              <button class="icon-button" type="button" data-action="copy-transcript" aria-label="${t('Скопировать весь текст разговора')}" title="${t('Скопировать текст')}">${icon('copy')}</button>
-            </div>
-          </footer>
-        </section>
       </main>
     </div>
   `;
@@ -635,21 +575,26 @@ function updateListenCard() {
   if (!$('#listenCard')) return;
   const s = cap.state;
   const busy = s.running || s.starting || s.finishing;
-  $('#listenTitle').textContent = s.running ? t('Слушаю') : s.starting ? t('Запускаю…') : s.finishing ? t('Дописываю…') : t('Готов слушать');
-  const touch = matchMedia('(hover: none)').matches; // на телефоне пробела нет
-  $('#listenHint').textContent = s.finishing ? t('распознавание дописывает последние слова') : busy ? (touch ? t('нажмите ■, чтобы остановить') : t('кнопка ■ или пробел — стоп')) : (touch ? t('нажмите ▶, чтобы начать') : t('кнопка ▶ или пробел — начать'));
+  $('#listenTitle').textContent = s.finishing ? t('Дописываю…') : s.starting ? t('Запускаю…') : busy ? t('Остановить') : t('Начать слушать');
   $('#listenCard').classList.toggle('is-busy', busy);
-  const orb = $('#toggleBtn');
-  orb.classList.toggle('idle', !busy);
-  orb.setAttribute('aria-label', busy ? t('Остановить') : t('Начать слушать'));
-  orb.title = busy ? t('Остановить') : t('Начать слушать');
+  setText($('#emptyKicker'), busy ? t('Слушаю') : t('Готов слушать'));
+  setHidden($('#emptyActions'), busy);
+  for (const orb of [$('#toggleBtn'), $('#miniToggle')]) {
+    if (!orb) continue;
+    orb.classList.toggle('idle', !busy);
+    orb.setAttribute('aria-label', busy ? t('Остановить') : t('Начать слушать'));
+    orb.title = busy ? t('Остановить') : t('Начать слушать');
+  }
   const status = $('#statusText');
-  status.textContent = s.status || t('Положите ноутбук или телефон между собеседниками и нажмите кнопку ▶.');
+  status.textContent = s.status || '';
   status.classList.toggle('error', !!s.error);
   $('#quietNote').hidden = !(s.running && s.quiet);
-  startWave();
+  updateEqHead();
   $('#langSelect').disabled = busy;
-  $('#footerStatus').innerHTML = s.running ? `<i class="live-dot"></i>${t('Слушаю в реальном времени')}` : `<i class="live-dot off"></i>${t('Не слушаю')}`;
+  const strip = $('#footerStatus');
+  strip.className = `strip-item strip-status ${s.running ? 'on' : s.error ? 'error' : ''}`;
+  strip.innerHTML = s.running ? `<i class="live-dot"></i>${t('Слушаю в реальном времени')}` : `<i class="live-dot off"></i>${t('Не слушаю')}`;
+  setText($('#stripLang'), LANG_CODES[state.settings.language] || 'auto');
   updateTimer();
   updateLevel();
 }
@@ -670,10 +615,6 @@ function updateLevel() {
 const isNearBottom = (el) => el.scrollHeight - el.scrollTop - el.clientHeight < 160;
 // Менять DOM только если значение правда другое: каждая лишняя запись
 // заставляет браузер пересчитывать всю ленту
-const setText = (el, v) => { if (el.textContent !== v) el.textContent = v; };
-const setClass = (el, v) => { if (el.className !== v) el.className = v; };
-const setHidden = (el, v) => { if (el.hidden !== v) el.hidden = v; };
-const setAttr = (el, k, v) => { if (el.getAttribute(k) !== v) el.setAttribute(k, v); };
 
 function rowElement(key) {
   const el = document.createElement('div');
@@ -905,24 +846,45 @@ function speakerStats(id) {
   return cap.pieces().filter((p) => p.speaker === id).map((p) => p.stats);
 }
 
+// «Разговор» в панели: сколько реплик, слов, секунд речи и написанных сообщений
+function renderSessionStats() {
+  if (!$('#statTurns')) return;
+  let words = 0;
+  let speech = 0;
+  for (const p of cap.pieces()) {
+    words += String(p.text || '').split(/\s+/).filter(Boolean).length;
+    speech += Math.max(0, (p.end ?? 0) - (p.start ?? 0));
+  }
+  setText($('#statTurns'), String(cap.turns().length));
+  setText($('#statWords'), String(words));
+  setText($('#statSpeech'), formatTime(Math.round(speech)));
+  setText($('#statNotes'), String(cap.notes.length));
+}
+
 function renderParticipants() {
   const listEl = $('#participantList');
   if (!listEl) return;
+  renderSessionStats();
   if (state.renaming) { state.pending = true; return; }
   const ids = speakerIds();
   const live = cap.state.live;
   $('#participantsCount').textContent = ids.length ? `${ids.length} ${tp(ids.length, ['голос', 'голоса', 'голосов'])}` : '';
+  // доля речи каждого: сколько секунд звучал его голос от всей речи
+  const talk = new Map();
+  for (const p of cap.pieces()) talk.set(p.speaker, (talk.get(p.speaker) || 0) + Math.max(0, (p.end ?? 0) - (p.start ?? 0)));
+  const total = [...talk.values()].reduce((a, v) => a + v, 0);
   const html = ids.length ? ids.map((id) => {
     const sp = cap.getSpeaker(id);
     const active = live.text && cap.personOf(live.speaker) === id;
     const meta = describeVoiceCached(id, speakerStats(id)) + (sp.known ? t(' · узнан') : '');
     const name = escapeHtml(label(id));
+    const share = total > 0 ? Math.round(((talk.get(id) || 0) / total) * 100) : 0;
     const rename = sp.known
       ? `<button class="row-icon participant-check" type="button" data-rename="${id}" title="${t('Голос знаком. Нажмите, чтобы переименовать')}" aria-label="${t('Переименовать:')} ${name}">${icon('check')}</button>`
       : `<button class="subscribe-button" type="button" data-rename="${id}">${t('Подписать')}</button>`;
     const remove = `<button class="row-icon danger" type="button" data-remove="${id}" title="${t('Удалить из разговора')}" aria-label="${t('Удалить из разговора:')} ${name}">${icon('trash')}</button>`;
-    return `<div class="participant ${colorClass(id)} ${active ? 'active' : ''}" data-sp="${id}"><span class="participant-avatar">${escapeHtml(avatarText(id))}</span><span class="participant-info"><strong>${name}</strong><small>${escapeHtml(meta)}</small></span><span class="participant-actions">${rename}${remove}</span></div>`;
-  }).join('') : `<p class="participants-empty">${t('Собеседники появятся здесь, как только кто-нибудь заговорит.')}</p>`;
+    return `<div class="participant ${colorClass(id)} ${active ? 'active' : ''}" data-sp="${id}"><span class="participant-avatar">${escapeHtml(avatarText(id))}</span><span class="participant-info"><strong>${name}</strong><small>${escapeHtml(meta)}</small></span><span class="participant-actions">${rename}${remove}</span><span class="participant-share" title="${t('доля речи')}"><span class="share-bar"><i style="width:${share}%"></i></span><code>${share}%</code></span></div>`;
+  }).join('') : `<p class="participants-empty">${t('пока никого')}</p>`;
   if (listEl.dataset.html === html) return;
   listEl.dataset.html = html;
   listEl.innerHTML = html;
@@ -1026,8 +988,35 @@ function copyTranscript() {
   }
 }
 
+// Эквалайзер на панели записи: громкость микрофона цветом говорящего
+function mountChatEqualizer() {
+  runEqualizer($('#eqBars'), () => {
+    if (!cap.state.running) return { level: 0, cls: 'off' };
+    const who = liveSpeaker();
+    return { level: dbLevel(cap.liveDb()), cls: who === null ? 'q' : colorClass(who) };
+  }, {
+    onTick: (level) => {
+      $('#toggleBtn')?.style.setProperty('--lvl', level.toFixed(3)); // кнопка «дышит» с голосом
+      updateEqHead();
+    },
+  });
+}
+
+function updateEqHead() {
+  const live = $('#eqLive');
+  if (!live) return;
+  const s = cap.state;
+  setClass(live, `eq-live ${s.running ? 'on' : ''}`);
+  setText(live, s.finishing ? t('дописываю') : s.running ? t('в эфире') : s.starting ? t('запуск') : t('пауза'));
+  const who = liveSpeaker();
+  const tag = $('#eqWho');
+  setClass(tag, `eq-who ${who === null ? '' : colorClass(who)}`);
+  setText(tag, who === null ? `${LANG_CODES[state.settings.language] || 'auto'} · VERBATIM` : label(who));
+}
+
 function mountApp() {
-  $('#langSelect').addEventListener('change', (e) => updateSetting('language', e.target.value));
+  mountChatEqualizer();
+  $('#langSelect').addEventListener('change', (e) => { updateSetting('language', e.target.value); setText($('#stripLang'), LANG_CODES[e.target.value] || 'auto'); });
   mountComposer();
   updateListenCard();
   renderTranscript();
@@ -1046,7 +1035,10 @@ function renderSettingsNav() {
     ['voices', t('Голоса'), 'users'],
     ['data', t('Данные'), 'database'],
     ['events', t('Мероприятия'), 'qr'],
+    ['sign', t('Жесты'), 'hand'],
   ];
+  // в приложениях: к какому серверу подключаться (Android) и адрес для телефона (Windows)
+  if (appMode) items.push(['connection', t('Подключение'), 'link']);
   return `<nav class="settings-nav" aria-label="${t('Разделы настроек')}">${items.map(([id, label, iconName]) => `<button class="${state.activeSettings === id ? 'active' : ''}" type="button" data-setting-tab="${id}" ${state.activeSettings === id ? 'aria-current="page"' : ''}><span class="settings-nav-icon">${icon(iconName)}</span>${label}</button>`).join('')}</nav>`;
 }
 
@@ -1065,6 +1057,7 @@ function renderTextSettings() {
         <div class="font-control"><div class="font-label"><span>${t('Размер шрифта')}</span><output id="fontOutput">${size} px</output></div><div class="range-row"><button class="range-button" type="button" data-range-step="-2" data-range-target="fontSize" aria-label="${t('Уменьшить текст')}">A−</button><input id="fontSize" type="range" min="${CAPTION_MIN}" max="${CAPTION_MAX}" step="1" value="${size}" style="--range-progress:${((size - CAPTION_MIN) / span) * 100}%" aria-label="${t('Размер шрифта')}" /><button class="range-button" type="button" data-range-step="2" data-range-target="fontSize" aria-label="${t('Увеличить текст')}">A+</button></div></div>
         <div class="setting-row"><div class="setting-label"><strong>${t('Показывать время у реплик')}</strong><small>${t('Время справа от сообщения')}</small></div>${settingToggle('showTimes', t('Показывать время у реплик'))}</div>
         <div class="setting-row"><div class="setting-label"><strong>${t('Показывать описание голоса')}</strong><small>${t('Тембр и высота рядом с именем')}</small></div>${settingToggle('showVoice', t('Показывать описание голоса'))}</div>
+        <div class="setting-row"><div class="setting-label"><strong>${t('Оформление')}</strong></div><div class="segmented" role="radiogroup" aria-label="${t('Оформление')}">${[['auto', t('Как в системе')], ['light', t('Светлая')], ['dark', t('Тёмная')]].map(([v, l]) => `<button type="button" role="radio" data-theme-choice="${v}" class="${themeChoice() === v ? 'active' : ''}" aria-checked="${themeChoice() === v}">${l}</button>`).join('')}</div></div>
       </div>
       <div class="preview-wrap"><span class="preview-label">${t('Предпросмотр')}</span><div class="subtitle-preview" style="--preview-size:${size}px"><span class="preview-name">${t('Адам')} ${icon('check')}</span><p>${t('Меня зовут Адам.')}</p><span class="preview-time">14:02</span></div></div>
     </div>
@@ -1079,7 +1072,7 @@ function renderMicrophoneSettings() {
       <div class="signal-meter"><label>${t('Уровень сигнала')}</label><div class="signal-bars" id="signalBars" aria-hidden="true">${Array.from({ length: 12 }, () => '<i></i>').join('')}</div></div>
     </div>
     <div class="mic-test-row"><button class="ghost-button mic-test" type="button" data-action="mic-test" id="micTestBtn">${icon('mic')}${t('Проверить микрофон')}</button><small id="micTestHint"></small></div>
-    <div class="settings-note">${icon('info')}<span>${t('Шумоподавление и автоусиление браузера выключены специально: они «съедают» тихую и дальнюю речь и портят отпечаток голоса. Тихие голоса Voxly усиливает сам (до ×30). Внешний USB-микрофон или петличка заметно лучше встроенного.')}</span></div>
+    <div class="settings-note"><span>${t('Шумоподавление и автоусиление браузера выключены: они съедают тихую и дальнюю речь. Тихие голоса Voxly усиливает сам, до ×30.')}</span></div>
   </section>`;
 }
 
@@ -1098,7 +1091,7 @@ function renderRadiusSettings() {
       ${opts.map(([id, title, sub]) => `<button type="button" class="radius-option ${cur === id ? 'active' : ''}" role="radio" aria-checked="${cur === id}" data-radius="${id}"><strong>${title}</strong><small>${sub}</small></button>`).join('')}
     </div>
     <div class="mic-test-row"><button class="ghost-button" type="button" data-action="radius-calibrate" id="radiusCalBtn">${icon('mic')}${t('Настроить по голосу')}</button><small id="radiusHint">${t('Попросите самого дальнего человека, которого нужно слышать, говорить 5 секунд со своего места.')}</small></div>
-    <div class="settings-note">${icon('info')}<span>${t('Устройство не знает расстояния, но чем дальше человек, тем тише его голос доходит до микрофона. Более тихая речь скрывается из чата — не удаляется: выберите «Вся комната», и она снова появится. Лучше всего радиус работает с выносным или направленным микрофоном, который стоит ближе к нужным людям.')}</span></div>
+    <div class="settings-note"><span>${t('Расстояние оценивается по громкости голоса. Скрытая речь не удаляется — «Вся комната» вернёт её.')}</span></div>
   </section>`;
 }
 
@@ -1155,9 +1148,9 @@ async function calibrateRadius() {
 function renderRecognitionSettings() {
   return `<section class="settings-card">
     <div class="card-heading"><span class="card-heading-icon language">${icon('message')}</span><div><h2>${t('Распознавание')}</h2><p>${t('Язык разговора')}</p></div></div>
-    <div class="select-control"><label for="languageSelect">${t('Язык')}</label><select id="languageSelect">${languages().map(([v, label]) => `<option value="${v}" ${state.settings.language === v ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
+    <div class="setting-row"><div class="setting-label"><strong>${t('Язык')}</strong></div><select class="row-select" id="languageSelect" aria-label="${t('Язык')}">${languages().map(([v, label]) => `<option value="${v}" ${state.settings.language === v ? 'selected' : ''}>${label}</option>`).join('')}</select></div>
     <p class="settings-inline-hint" id="langHint"></p>
-    <div class="settings-note">${icon('sparkle')}<span>${t('Текст распознаёт Gemini: он сам определяет язык и понимает смешанную речь. «Только русский» или «Только English» немного точнее, если разговор идёт на одном языке. Редкие имена и термины впишите в файл keyterms.txt — по одному в строке.')}</span></div>
+    <div class="settings-note"><span>${t('Gemini сам определяет язык. Если разговор на одном языке, выберите его — так немного точнее. Редкие имена и термины — в keyterms.txt, по одному в строке.')}</span></div>
   </section>`;
 }
 
@@ -1168,7 +1161,7 @@ function renderVoiceSettings() {
     <div class="voice-grid" id="sessionVoices"></div>
     <h3 class="settings-subtitle">${t('Знакомые голоса')} <small>${t('хранятся в voices.json на устройстве с Voxly')}</small></h3>
     <div class="voice-grid" id="knownVoices"><p class="settings-inline-hint">${t('Загружаю…')}</p></div>
-    <div class="settings-note">${icon('info')}<span>${t('Чтобы Voxly запомнил голос, подпишите человека во время разговора. Корзина убирает собеседника только из этого разговора (например, если шум приняли за человека), а «Забыть» стирает знакомый голос насовсем. Если один человек определился несколькими голосами, подпишите их одним именем.')}</span></div>
+    <div class="settings-note"><span>${t('Подпись запоминает голос. Корзина убирает собеседника из этого разговора, «Забыть» стирает голос насовсем.')}</span></div>
   </section>`;
 }
 
@@ -1182,12 +1175,12 @@ function renderDataSettings() {
 
 // Для организаторов: ссылка и QR-код, по которым чат открывается без ввода кода.
 // Код попадает в адрес (?code=…), браузер гостя запоминает его и сразу убирает из адреса.
-function savedCode() {
-  try { return localStorage.getItem('voxlyCode') || ''; } catch { return ''; }
-}
+const savedCode = accessCode;
 
 function inviteLink(code) {
-  return `${new URL('.', location.href).href}?code=${encodeURIComponent(code)}#app`;
+  // Voxly для Windows: не localhost, а адрес компьютера в сети
+  const base = (appMode === 'desktop' && desktopInfo()?.lan?.[0]) || serverBase || location.origin;
+  return `${base}/?code=${encodeURIComponent(code)}#app`;
 }
 
 function renderEventSettings() {
@@ -1205,7 +1198,7 @@ function renderEventSettings() {
         </div>
       </div>
     </div>
-    <div class="settings-note">${icon('info')}<span>${t('Распечатайте QR-код или отправьте ссылку в чат мероприятия. Гость открывает её — и сразу может запускать разговор, код запомнится в его браузере. Чтобы после мероприятия закрыть доступ, заведите для него отдельный код: в ACCESS_CODE на Railway можно указать несколько кодов через запятую, а потом удалить лишний.')}</span></div>
+    <div class="settings-note"><span>${t('В ACCESS_CODE можно перечислить несколько кодов через запятую: заведите для мероприятия отдельный код и удалите его после.')}</span></div>
   </section>`;
 }
 
@@ -1270,12 +1263,105 @@ async function downloadQr() {
   showToast(t('QR-код скачан'));
 }
 
+/* ---------- Подключение (Voxly для Windows и Android) ---------- */
+
+// Windows: адрес этого компьютера в сети и код — их вводят в Voxly на телефоне
+function desktopInfo() {
+  try { return window.voxlyDesktop?.info() || null; } catch { return null; }
+}
+
+function renderConnectionSettings() {
+  if (appMode === 'desktop') {
+    const info = desktopInfo() || { lan: [], code: '' };
+    const [main, ...rest] = info.lan || [];
+    return `<section class="settings-card">
+    <div class="card-heading"><span class="card-heading-icon">${icon('phone')}</span><div><h2>${t('Телефон')}</h2><p>${t('Voxly для Android подключается к этому компьютеру')}</p></div></div>
+    <dl class="conn-pair">
+      <div><dt>${t('Адрес сервера')}</dt><dd><code>${main ? escapeHtml(main) : t('Нет сети')}</code></dd></div>
+      <div><dt>${t('Код доступа')}</dt><dd><code>${escapeHtml(info.code || '—')}</code></dd></div>
+    </dl>
+    ${rest.length ? `<p class="conn-more">${t('Другие адреса')}: ${rest.map((a) => `<code>${escapeHtml(a)}</code>`).join(' ')}</p>` : ''}
+    <div class="invite-actions"><button class="ghost-button" type="button" data-action="copy-server" ${main ? '' : 'disabled'}>${icon('copy')}${t('Скопировать адрес')}</button></div>
+    <div class="settings-note"><span>${t('Телефон и компьютер — в одной сети Wi‑Fi. Если телефон не подключается, разрешите Voxly в брандмауэре Windows для частных сетей.')}</span></div>
+  </section>
+  <section class="settings-card">
+    <div class="card-heading"><span class="card-heading-icon">${icon('lock')}</span><div><h2>${t('Сервер')}</h2><p>${t('Voxly на этом компьютере')}</p></div></div>
+    <div class="setting-row"><div class="setting-label"><strong>${t('Ключ Gemini')}</strong><small>${t('Хранится на этом компьютере, зашифрован Windows')}</small></div><button class="ghost-button" type="button" data-action="change-key">${t('Изменить')}</button></div>
+    <div class="setting-row"><div class="setting-label"><strong>${t('Папка данных')}</strong><small class="conn-path">${escapeHtml(info.dataDir || '')}</small></div><button class="ghost-button" type="button" data-action="open-data">${t('Открыть')}</button></div>
+  </section>`;
+  }
+  // Android: адрес сервера и код доступа
+  return `<section class="settings-card">
+    <div class="card-heading"><span class="card-heading-icon">${icon('link')}</span><div><h2>${t('Подключение')}</h2><p>${t('Сервер Voxly для этого телефона')}</p></div></div>
+    <div class="setting-row"><label class="setting-label" for="serverInput"><strong>${t('Адрес сервера')}</strong></label><input id="serverInput" class="row-input" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" value="${escapeHtml(serverBase)}" placeholder="192.168.1.5:3000"></div>
+    <div class="setting-row"><label class="setting-label" for="serverCode"><strong>${t('Код доступа')}</strong></label><input id="serverCode" class="row-input" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" value="${escapeHtml(accessCode())}" placeholder="768341"></div>
+    <div class="conn-actions"><button class="dark-button" type="button" data-action="connect-server">${t('Подключиться')}</button><span class="conn-status" id="connStatus" role="status"></span></div>
+    <div class="settings-note"><span>${t('Адрес и код показывает Voxly на компьютере: «Настройки → Подключение». Телефон и компьютер — в одной сети Wi‑Fi.')}</span></div>
+  </section>`;
+}
+
+async function pingServer(base, code) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  const started = performance.now();
+  try {
+    const res = await fetch(`${base}/api/voices?code=${encodeURIComponent(code)}`, { signal: ctrl.signal, cache: 'no-store' });
+    if (res.status === 401) return { error: 'code' };
+    if (!res.ok) return { error: 'server' };
+    return { ok: true, ms: Math.round(performance.now() - started) };
+  } catch {
+    return { error: 'network' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function showPing(result) {
+  const el = $('#connStatus');
+  if (!el) return;
+  const [kind, text] = result.ok ? ['ok', `${t('Подключено')} · ${result.ms} ${t('мс')}`]
+    : result.error === 'wait' ? ['wait', t('Проверяю…')]
+    : result.error === 'none' ? ['', t('Сервер не указан')]
+    : result.error === 'address' ? ['error', t('Не похоже на адрес сервера')]
+    : result.error === 'code' ? ['error', t('Код не подошёл')]
+    : result.error === 'server' ? ['error', t('Сервер ответил ошибкой')]
+    : ['error', t('Сервер не отвечает')];
+  el.className = `conn-status ${kind}`;
+  el.textContent = text;
+}
+
+async function mountConnectionSettings() {
+  if (appMode !== 'android') return;
+  ['#serverInput', '#serverCode'].forEach((sel) => $(sel)?.addEventListener('keydown', (e) => { if (e.key === 'Enter') connectServer(); }));
+  if (!serverBase) return showPing({ error: 'none' });
+  showPing({ error: 'wait' });
+  showPing(await pingServer(serverBase, accessCode()));
+}
+
+async function connectServer() {
+  const input = $('#serverInput');
+  const base = normalizeServer(input?.value);
+  const code = ($('#serverCode')?.value || '').trim();
+  if (!base) return showPing({ error: 'address' });
+  input.value = base;
+  showPing({ error: 'wait' });
+  const result = await pingServer(base, code);
+  showPing(result);
+  if (!result.ok) return;
+  saveServer(base);
+  saveAccessCode(code);
+  // адрес сервера читается при загрузке страницы — перезагружаемся сразу в «Субтитры»
+  setTimeout(() => { location.hash = '#app'; location.reload(); }, 500);
+}
+
 function renderSettingsContent() {
   if (state.activeSettings === 'microphone') return renderMicrophoneSettings() + renderRadiusSettings();
   if (state.activeSettings === 'recognition') return renderRecognitionSettings();
   if (state.activeSettings === 'voices') return renderVoiceSettings();
   if (state.activeSettings === 'data') return renderDataSettings();
   if (state.activeSettings === 'events') return renderEventSettings();
+  if (state.activeSettings === 'sign') return signPage.renderSignSettings();
+  if (state.activeSettings === 'connection' && appMode) return renderConnectionSettings();
   return renderTextSettings();
 }
 
@@ -1283,15 +1369,17 @@ function renderSettings() {
   return `<div class="settings-page page-enter">
     <header class="settings-topbar">
       <a class="brand" href="#home" aria-label="${t('Voxly, на главную')}">${brandMarkup()}</a>
-      <a class="app-back" href="#app">${icon('arrowLeft')}${t('К разговору')}</a>
+      <a class="app-back" href="#${state.settingsBack}">${icon('arrowLeft')}${state.settingsBack === 'sign' ? t('К жестам') : t('К разговору')}</a>
       <span class="app-topbar-spacer"></span>
-      ${langSwitch()}
+      ${themeToggle()}${langSwitch()}
       <span class="save-status">${icon('check')}<span>${t('Изменения сохраняются сразу')}</span></span>
     </header>
-    <div class="settings-heading"><h1>${t('Настройки')}</h1></div>
     <div class="settings-layout">
-      ${renderSettingsNav()}
-      <main class="settings-content">${renderSettingsContent()}</main>
+      <aside class="settings-side">
+        <h1 class="kicker settings-title">${t('Настройки')}</h1>
+        ${renderSettingsNav()}
+      </aside>
+      <main class="settings-content"><div class="settings-column">${renderSettingsContent()}</div></main>
     </div>
   </div>`;
 }
@@ -1323,7 +1411,7 @@ function renderSettingsVoicesList() {
     const sp = cap.getSpeaker(id);
     const name = escapeHtml(label(id));
     return `<div class="choice-card voice-card ${colorClass(id)}" data-sp="${id}"><span class="choice-avatar">${escapeHtml(avatarText(id))}</span><span class="voice-card-copy"><strong>${name}${sp.known ? ' ✓' : ''}</strong><small>${escapeHtml(describeVoiceCached(id, speakerStats(id)))}</small></span><span class="voice-card-actions"><button class="subscribe-button" type="button" data-rename="${id}">${sp.known ? t('Изменить') : t('Подписать')}</button><button class="row-icon danger" type="button" data-remove="${id}" title="${t('Удалить из разговора')}" aria-label="${t('Удалить из разговора:')} ${name}">${icon('trash')}</button></span></div>`;
-  }).join('') : `<p class="settings-inline-hint">${t('Пока никто не говорил. Начните разговор на странице «Чат».')}</p>`;
+  }).join('') : `<p class="settings-inline-hint">${t('Пока никто не говорил. Начните разговор в «Субтитрах».')}</p>`;
   box.querySelectorAll('[data-rename]').forEach((btn) => btn.addEventListener('click', () => {
     startRename(btn.closest('.voice-card').querySelector('strong'), Number(btn.dataset.rename));
   }));
@@ -1353,7 +1441,7 @@ function bindForgetButtons(root, code) {
     const name = btn.dataset.forget;
     btn.disabled = true;
     try {
-      const res = await fetch(`api/voices?name=${encodeURIComponent(name)}&code=${encodeURIComponent(code)}`, { method: 'DELETE' });
+      const res = await fetch(apiUrl(`api/voices?name=${encodeURIComponent(name)}&code=${encodeURIComponent(code)}`), { method: 'DELETE' });
       if (!res.ok) throw new Error(res.status);
       for (const [, sp] of cap.speakers) if (sp.known && sp.name.toLowerCase() === name.toLowerCase()) sp.known = false;
       cap.touch();
@@ -1371,9 +1459,9 @@ async function loadKnownVoices() {
   const box = $('#knownVoices');
   if (!box) return;
   let code = '';
-  try { code = localStorage.getItem('voxlyCode') || ''; } catch {}
+  code = accessCode();
   try {
-    const res = await fetch(`api/voices?code=${encodeURIComponent(code)}`);
+    const res = await fetch(apiUrl(`api/voices?code=${encodeURIComponent(code)}`));
     if (res.status === 401) { box.innerHTML = `<p class="settings-inline-hint">${t('Нужен код доступа — он спрашивается при первом запуске разговора.')}</p>`; return; }
     if (!res.ok) throw new Error(res.status);
     const list = await res.json();
@@ -1451,19 +1539,28 @@ async function fillMicrophones() {
 /* ---------- Общее ---------- */
 
 function setTitle() {
-  const titles = { home: t('Voxly — речь, которую видно'), app: t('Разговор · Voxly'), settings: t('Настройки · Voxly') };
+  const titles = { home: t('Voxly — расшифровка речи и жестов'), app: t('Разговор · Voxly'), sign: t('Жесты · Voxly'), settings: t('Настройки · Voxly') };
   document.title = titles[state.route] || titles.home;
 }
 
 function render({ keepScroll = false } = {}) {
   const prevRoute = state.route;
   state.route = routeFromHash();
+  if (state.route === 'settings' && prevRoute !== 'settings') {
+    state.settingsBack = prevRoute === 'sign' ? 'sign' : 'app';
+    // из «Жестов» настройки открываются сразу на вкладке «Жесты»
+    if (prevRoute === 'sign') state.activeSettings = 'sign';
+  }
   if (state.route !== 'settings' || state.activeSettings !== 'microphone') stopMicTest();
   state.renaming = false;
+  // ушли из раздела жестов — камера выключается (видео не должно идти «в фоне»)
+  if (prevRoute === 'sign' && state.route !== 'sign') signPage.leaveSignPage();
   if (state.route === 'app') app.innerHTML = renderApp();
+  else if (state.route === 'sign') app.innerHTML = signPage.renderSignPage();
   else if (state.route === 'settings') app.innerHTML = renderSettings();
   else app.innerHTML = renderHome();
   document.body.dataset.route = state.route;
+  document.documentElement.dataset.route = state.route; // полоса прокрутки — только на главной
   setTitle();
   bindEvents();
   updateRangeProgress(document.querySelector('#fontSize'));
@@ -1476,87 +1573,25 @@ function render({ keepScroll = false } = {}) {
     window.scrollTo(0, 0);
   }
   if (state.route === 'app') mountApp();
-  if (state.route === 'home') { brandWords(document.querySelector('.landing')); mountHero(); mountScrollFx(); }
+  if (state.route === 'sign') signPage.mountSignPage({ toggleListening });
+  if (state.route === 'home') { mountHero(); mountScrollFx(); }
   if (state.route === 'settings') {
     renderSettingsLiveBits();
+    // на телефоне разделы — строкой с прокруткой: открытый раздел должен быть виден
+    // (и ещё раз, когда загрузятся шрифты: с ними кнопки шире)
+    const reveal = () => {
+      const nav = document.querySelector('.settings-nav');
+      const cur = nav?.querySelector('button.active');
+      if (nav && cur && nav.scrollWidth > nav.clientWidth) nav.scrollLeft += cur.getBoundingClientRect().left - nav.getBoundingClientRect().left - 16;
+    };
+    reveal();
+    document.fonts?.ready.then(reveal);
     if (state.activeSettings === 'microphone') { fillMicrophones(); drawSignal(cap.state.running ? cap.state.level : 0); }
     if (state.activeSettings === 'voices') loadKnownVoices();
     if (state.activeSettings === 'events') mountEventSettings();
+    if (state.activeSettings === 'sign') signPage.mountSignSettings();
+    if (state.activeSettings === 'connection') mountConnectionSettings();
   }
-}
-
-// «Voxly» в заголовках и тексте главной — рукописным шрифтом логотипа
-function brandWords(root) {
-  if (!root) return;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: (n) => (n.nodeValue.includes('Voxly') && n.parentElement.closest('h1, h2, h3, p, .footer-copy')
-      && !n.parentElement.closest('.brand, .vx, .hero-lines, a, button') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
-  });
-  const nodes = [];
-  while (walker.nextNode()) nodes.push(walker.currentNode);
-  for (const node of nodes) {
-    const frag = document.createDocumentFragment();
-    node.nodeValue.split(/(Voxly)/).forEach((part) => {
-      if (part === 'Voxly') { const s = document.createElement('span'); s.className = 'vx'; s.textContent = part; frag.append(s); }
-      else if (part) frag.append(part);
-    });
-    node.replaceWith(frag);
-  }
-}
-
-// Окно «Тарифы в разработке»: закрывается крестиком, «Понятно», фоном и Esc
-function showSoonModal() {
-  document.querySelector('.modal-backdrop')?.remove();
-  const back = document.createElement('div');
-  back.className = 'modal-backdrop';
-  back.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="soonTitle" aria-describedby="soonText">
-    <button type="button" class="modal-close" data-close aria-label="${t('Закрыть')}">${icon('close')}</button>
-    <span class="modal-icon">${icon('sparkle')}</span>
-    <h2 id="soonTitle">${t('Тарифы в разработке')}</h2>
-    <p id="soonText">${t('Платные планы и оплата скоро появятся. Пока Voxly можно пользоваться бесплатно.')}</p>
-    <div class="modal-actions">
-      <button type="button" class="dark-button" data-close>${t('Понятно')}</button>
-      <a class="ghost-button" href="#app" data-close>${t('Открыть чат')}</a>
-    </div>
-  </div>`;
-  const opener = document.activeElement;
-  const close = () => {
-    document.removeEventListener('keydown', onKey);
-    back.classList.remove('visible');
-    setTimeout(() => back.remove(), 220);
-    opener?.focus?.({ preventScroll: true });
-  };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
-  back.addEventListener('click', (e) => { if (e.target === back || e.target.closest('[data-close]')) close(); });
-  document.addEventListener('keydown', onKey);
-  document.body.append(back);
-  requestAnimationFrame(() => back.classList.add('visible'));
-  back.querySelector('.dark-button').focus({ preventScroll: true });
-}
-
-function showToast(message, action = null) {
-  const existing = document.querySelector('.toast');
-  if (existing) existing.remove();
-  const toast = document.createElement('div');
-  toast.className = 'toast';
-  toast.setAttribute('role', 'status');
-  const text = document.createElement('span');
-  text.textContent = message;
-  toast.append(text);
-  const hide = () => {
-    toast.classList.remove('visible');
-    setTimeout(() => toast.remove(), 250);
-  };
-  if (action) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = action.label;
-    btn.addEventListener('click', () => { action.run(); hide(); });
-    toast.append(btn);
-  }
-  document.body.appendChild(toast);
-  requestAnimationFrame(() => toast.classList.add('visible'));
-  setTimeout(hide, action ? 8000 : 3200);
 }
 
 function flashSaved() {
@@ -1631,6 +1666,8 @@ function bindEvents() {
     });
   });
 
+  document.querySelectorAll('[data-theme-choice]').forEach((b) => b.addEventListener('click', () => { setTheme(b.dataset.themeChoice); flashSaved(); }));
+
   const language = document.querySelector('#languageSelect');
   if (language) language.addEventListener('change', () => updateSetting('language', language.value));
 
@@ -1646,7 +1683,6 @@ function bindEvents() {
   document.querySelectorAll('[data-action]').forEach((element) => {
     element.addEventListener('click', () => {
       const action = element.dataset.action;
-      if (action === 'pricing-soon') { showSoonModal(); return; }
       if (action === 'copy-invite') {
         const code = $('#eventCode')?.value.trim();
         if (!code) return;
@@ -1654,6 +1690,14 @@ function bindEvents() {
         return;
       }
       if (action === 'download-qr') { downloadQr(); return; }
+      if (action === 'connect-server') { connectServer(); return; }
+      if (action === 'change-key') { window.voxlyDesktop?.changeKey(); return; }
+      if (action === 'open-data') { window.voxlyDesktop?.openData(); return; }
+      if (action === 'copy-server') {
+        const address = desktopInfo()?.lan?.[0];
+        if (address) navigator.clipboard.writeText(address).then(() => showToast(t('Адрес скопирован'))).catch(() => {});
+        return;
+      }
       if (action === 'radius-calibrate') { calibrateRadius(); return; }
       if (action === 'toggle-menu') {
         const nav = document.querySelector('#siteNav');
@@ -1663,6 +1707,16 @@ function bindEvents() {
         return;
       }
       if (action === 'toggle-listening') return toggleListening();
+      if (action === 'toggle-panel') {
+        // «Только текст»: панель управления прячется, разговор — во всю ширину
+        state.panelHidden = !state.panelHidden;
+        document.querySelector('.app-page')?.classList.toggle('panel-hidden', state.panelHidden);
+        const tip = state.panelHidden ? t('Показать панель') : t('Скрыть панель');
+        element.setAttribute('aria-pressed', String(!state.panelHidden));
+        element.setAttribute('aria-label', tip);
+        element.title = tip;
+        return;
+      }
       if (action === 'text-smaller') return changeCaptionSize(-2);
       if (action === 'text-bigger') return changeCaptionSize(2);
       if (action === 'copy-transcript') return copyTranscript();
@@ -1695,6 +1749,7 @@ function bindEvents() {
         element.classList.remove('armed');
         if (label) label.textContent = t('Очистить историю');
         cap.clearHistory();
+        clearSignHistory();
         voiceCache.clear();
         state.replyTo = null;
         showToast(t('История разговора удалена'));
@@ -1751,18 +1806,26 @@ window.addEventListener('keydown', (event) => {
 });
 
 // Закрыли вкладку во время разговора — последние фразы уже сохранены
-window.addEventListener('pagehide', () => { if (cap.state.running) cap.stop(); });
+window.addEventListener('pagehide', () => { if (cap.state.running) cap.stop(); signPage.leaveSignPage(); });
 
 // Ссылка-приглашение с мероприятия: ?code=… запоминаем и сразу убираем из адреса
 try {
   const params = new URLSearchParams(location.search);
   const invited = (params.get('code') || '').trim();
   if (invited) {
-    try { localStorage.setItem('voxlyCode', invited); } catch {}
+    saveAccessCode(invited);
     params.delete('code');
     const q = params.toString();
     history.replaceState(null, '', location.pathname + (q ? `?${q}` : '') + (location.hash || '#app'));
   }
 } catch {}
+
+// Приложения открываются сразу на «Субтитрах»; телефон без сервера — на «Подключении»
+if (appMode === 'android' && !serverBase) {
+  state.activeSettings = 'connection';
+  history.replaceState(null, '', location.pathname + location.search + '#settings');
+} else if (appMode && !location.hash.replace('#', '')) {
+  history.replaceState(null, '', location.pathname + location.search + '#app');
+}
 
 render();

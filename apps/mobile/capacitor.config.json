@@ -1,0 +1,12 @@
+{
+  "appId": "kz.voxly.app",
+  "appName": "Voxly",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
+}

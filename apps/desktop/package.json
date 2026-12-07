@@ -1,0 +1,42 @@
+{
+  "name": "voxly-desktop",
+  "productName": "Voxly",
+  "version": "5.0.0",
+  "description": "Voxly — живые субтитры и жесты",
+  "author": "Voxly",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "stage": "node stage.mjs",
+    "start": "node stage.mjs && electron .",
+    "dist": "node stage.mjs && electron-builder --win"
+  },
+  "devDependencies": {
+    "electron": "45.4.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "kz.voxly.desktop",
+    "productName": "Voxly",
+    "copyright": "Voxly",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.cjs", "preload.cjs", "setup.html", "build/icon.png"],
+    "extraResources": [
+      { "from": "server", "to": "server", "filter": ["**/*"] },
+      { "from": "server/node_modules", "to": "server/node_modules", "filter": ["**/*"] }
+    ],
+    "asar": true,
+    "npmRebuild": false,
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "Voxly",
+      "artifactName": "Voxly-Setup-${version}.${ext}"
+    }
+  }
+}

@@ -8,6 +8,7 @@
 // Здесь только данные и звук — внешний вид рисует app.js.
 
 import { t, locale } from './i18n.js';
+import { wsUrl, accessCode, saveAccessCode } from './config.js';
 
 /* ---------- Состояние ---------- */
 const listeners = new Set();
@@ -40,6 +41,27 @@ export const state = {
 let ws, stream, audioCtx, waveAnalyser, worklet, sink, timbre, wakeLock, workletUrl;
 const waveBuf = new Float32Array(512);
 
+// Переподключение: если связь с сервером оборвалась посреди разговора
+// (Wi-Fi, перезапуск сервера), микрофон не выключается — звук копится и уходит
+// на новое соединение, как только оно откроется. Фраза, которую сервер не
+// успел дописать до обрыва, отправляется ещё раз — с паузы после последней
+// готовой фразы, поэтому слова не теряются и не повторяются.
+const CHUNK_SEC = 512 / 16000;               // один кусок звука от AudioWorklet
+const KEEP = Math.round(12 / CHUNK_SEC);     // помним/копим не больше ~12 с звука
+// Звук перестал уходить: в очереди браузера больше ~5 с (32 КБ/с). При обрыве
+// Wi-Fi соединение часто не закрывается само ещё десятки секунд — считаем его
+// оборванным сразу и переподключаемся
+const STALL_BYTES = 5 * 32000;
+// Сервер шлёт «пульс» раз в 2 с; если от него ничего нет 8 с — связь оборвалась
+const SILENT_MS = 8000;
+const RETRY_DELAYS = [500, 1000, 2000, 3000, 5000, 5000, 5000, 5000]; // ~26 с попыток
+let backlog = [];   // звук, который ещё предстоит отправить: {i, data}
+let sent = [];      // последние отправленные куски звука: {i, data}
+let captured = 0;   // сколько кусков звука записано с начала записи
+let confirmed = 0;  // номер куска звука, до которого текст уже пришёл готовым
+let retries = 0;
+let retryTimer = 0;
+
 // Громкость прямо сейчас (0…1) — для волны на панели записи, 60 раз в секунду
 export function liveLevel() {
   if (!waveAnalyser || !state.running) return 0;
@@ -47,6 +69,16 @@ export function liveLevel() {
   let e = 0;
   for (const v of waveBuf) e += v * v;
   return Math.min(1, Math.sqrt(Math.sqrt(e / waveBuf.length)) * 2.2);
+}
+
+// Громкость прямо сейчас в дБ (тишина ≈ −60, речь у микрофона ≈ −25…−15) —
+// для эквалайзера: у столбиков нужен честный диапазон, а не сжатый
+export function liveDb() {
+  if (!waveAnalyser || !state.running) return -120;
+  waveAnalyser.getFloatTimeDomainData(waveBuf);
+  let e = 0;
+  for (const v of waveBuf) e += v * v;
+  return 10 * Math.log10(e / waveBuf.length + 1e-12);
 }
 let samples = [];            // замеры голоса раз в 100 мс: {t, f0, rms, centroid, high}
 export const speakers = new Map();  // номер → {name, known, manual, auto}
@@ -223,6 +255,30 @@ function detectName(text) {
   return null;
 }
 
+// Имя из речи — по первому представлению каждого собеседника. Считается
+// заново по всей ленте: если голоса на время «слиплись» (сервер ещё мало
+// слышал людей) и потом разделились, имя не остаётся у чужого человека.
+// Раньше подпись бралась из последней фразы с «меня зовут…», и после такого
+// слипания оба собеседника могли оказаться «Аннами».
+function refreshAutoNames() {
+  const found = new Map(); // номер собеседника → имя
+  for (const id of order) {
+    const s = segs.get(id);
+    if (!s?.parts) continue;
+    s.parts.forEach((p, i) => {
+      if (p.speaker === null || p.speaker === undefined || !p.text || found.has(p.speaker) || removed.has(`${id}.${i}`)) return;
+      const name = detectName(p.text);
+      if (name) found.set(p.speaker, name);
+    });
+  }
+  for (const [id, sp] of speakers) {
+    if (sp.manual || sp.known) continue; // подписанных вручную и знакомых не трогаем
+    const name = found.get(id);
+    if (name) { sp.name = name; sp.auto = true; }
+    else if (sp.auto) { sp.name = defaultName(id); sp.auto = false; }
+  }
+}
+
 /* ---------- Лента ---------- */
 // Вся лента строится из списка фраз: подряд идущие куски одного человека
 // складываются в одну реплику. Если сервер позже уточнил, кто говорил,
@@ -333,7 +389,9 @@ export const feed = memo(() => {
 
 let run = 0; // номер запуска: время у фраз разных запусков считается с нуля
 
-function handleSegment(m) {
+// zero — с какой секунды записи считает время сервер этого соединения
+// (после переподключения сервер начинает счёт заново, а тембр — нет)
+function handleSegment(m, zero = 0) {
   touch();
   let s = segs.get(m.id);
   if (!s) { s = { stats: [], at: Date.now() }; segs.set(m.id, s); order.push(m.id); }
@@ -343,7 +401,7 @@ function handleSegment(m) {
     const span = `${p.start.toFixed(2)}-${p.end.toFixed(2)}`;
     if (!s.stats[i] || (s.stats[i].span !== span && state.running)) {
       // громко или тихо относительно обычной манеры этого человека
-      const st = measure(p.start, p.end);
+      const st = measure(p.start + zero, p.end + zero);
       st.span = span;
       const person = personOf(p.speaker);
       const mine = pieces().filter((x) => x.speaker === person && x.stats.rms);
@@ -351,12 +409,9 @@ function handleSegment(m) {
       st.tone = usual && st.rms ? (st.rms / usual > 1.8 ? 'громко' : st.rms / usual < 0.5 ? 'тихо' : '') : '';
       s.stats[i] = st;
     }
-    const sp = getSpeaker(p.speaker ?? 0);
-    if (p.text && !sp.manual && p.speaker !== null) {
-      const name = detectName(p.text);
-      if (name) { sp.name = name; sp.auto = true; }
-    }
+    getSpeaker(p.speaker ?? 0);
   });
+  refreshAutoNames();
   touch();
   saveSoon();
   emit('transcript');
@@ -364,10 +419,11 @@ function handleSegment(m) {
 
 function setStatus(text, error = false) { state.status = text; state.error = error; emit('status'); }
 
-function handleMessage(msg) {
+function handleMessage(msg, zero = 0) {
   switch (msg.type) {
     case 'ready':
-      setStatus(t('Слушаю. Разные голоса получают разные цвета. Подпишите человека — в следующий раз Voxly узнает его сам.'));
+      retries = 0; // связь с распознаванием есть — счётчик попыток сначала
+      setStatus(t('Слушаю'));
       break;
     case 'speaker': {
       const sp = getSpeaker(local(msg.id));
@@ -378,7 +434,7 @@ function handleMessage(msg) {
       emit('transcript');
       break;
     }
-    case 'segment': handleSegment(msg); break;
+    case 'segment': handleSegment(msg, zero); break;
     case 'interim':
       state.live = { text: msg.text || '', speaker: local(msg.speaker) };
       emit('live');
@@ -494,63 +550,24 @@ export async function start(opts = {}) {
     await audioCtx.audioWorklet.addModule(workletUrl);
     if (token !== startToken) return; // остановили во время подготовки
 
-    let code = '';
-    try { code = localStorage.getItem('voxlyCode') || ''; } catch {}
+    const code = accessCode();
     const lang = ['multi', 'ru', 'kk', 'en'].includes(opts.lang) ? opts.lang : 'multi';
-    // Адрес — относительно страницы: сайт может жить не в корне домена (…/hosting/p/voxly/)
-    const url = new URL(`captions?lang=${lang}&code=${encodeURIComponent(code)}`, location.href);
-    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(url);
-    ws.binaryType = 'arraybuffer';
     state.running = true;
     state.starting = false;
     state.startedAt = Date.now();
     state.stoppedAt = null;
     run = Date.now();
+    retries = 0;
+    backlog = [];
     setStatus(t('Подключаюсь к распознаванию…'));
     emit('running');
-
-    ws.onopen = () => {
-      base = speakers.size ? Math.max(...speakers.keys()) + 1 : 0;
-      worklet = new AudioWorkletNode(audioCtx, 'pcm16k');
-      worklet.port.onmessage = (e) => { if (ws?.readyState === WebSocket.OPEN) ws.send(e.data); };
-      sink = audioCtx.createGain(); sink.gain.value = 0; // узел должен быть подключён, чтобы работать
-      src.connect(worklet); worklet.connect(sink); sink.connect(audioCtx.destination);
-      samples = [];
-      // Тембр — в отдельном потоке, звук туда идёт напрямую из звукового узла
-      try {
-        timbre = new Worker(new URL('./timbre-worker.js', import.meta.url));
-        const ch = new MessageChannel();
-        timbre.postMessage({ port: ch.port2 }, [ch.port2]);
-        worklet.port.postMessage({ port: ch.port1 }, [ch.port1]);
-        timbre.onmessage = (e) => {
-          for (const x of e.data) samples.push(x);
-          if (samples.length > 6000) samples.splice(0, 1000);
-          if (e.data.length) showLevel(e.data[e.data.length - 1].rms);
-        };
-      } catch (err) { console.error('тембр не считается:', err); }
-    };
-    // номера фраз у каждого запуска свои
-    const prefix = Date.now() + ':';
-    ws.onmessage = (e) => {
-      try {
-        const m = JSON.parse(e.data);
-        if (m.type === 'segment') m.id = prefix + m.id;
-        handleMessage(m);
-      } catch (err) { console.error(err); }
-    };
-    ws.onclose = (e) => {
-      if (!state.running) return;
-      if (e.code === 4001) {
-        // На сервере включён код доступа
-        stop(code ? t('Неверный код доступа.') : t('Нужен код доступа.'), true);
-        const entered = prompt(code ? t('Неверный код. Введите код доступа:') : t('Введите код доступа к Voxly:'));
-        if (entered) { try { localStorage.setItem('voxlyCode', entered.trim()); } catch {} start(opts); }
-        return;
-      }
-      const failed = e.reason === 'stt-error' || e.code === 1006;
-      stop(failed ? (e.reason === 'stt-error' ? state.status : t('Сервер недоступен. Он запущен? (окно с npm start не должно быть закрыто)')) : null, failed);
-    };
+    // Микрофон отключили (выдернули USB-микрофон) — звук больше не придёт
+    for (const tr of got.getAudioTracks()) {
+      tr.onended = () => { if (state.running && stream === got) stop(t('Микрофон отключился. Подключите его и нажмите «Начать слушать» ещё раз.'), true); };
+    }
+    // resume — номер разговора: по нему сервер после обрыва связи продолжит его с теми же голосами
+    const resume = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    connect({ src, lang, code, opts, resume, opened: false, freshBase: 0 });
   } catch (err) {
     console.error(err);
     if (token !== startToken) return;
@@ -559,6 +576,117 @@ export async function start(opts = {}) {
   }
 
   requestWakeLock();
+}
+
+// Соединение с сервером. Если связь оборвалась посреди разговора, микрофон
+// не выключается: соединение открывается заново, а звук, накопленный за
+// время обрыва (до ~12 с), уходит на него первым. Сервер продолжает тот же
+// разговор (те же голоса и номера), если сам не перезапускался; иначе
+// начинает новый — подписанных людей он узнаёт по голосу снова.
+// ctx: {src, lang, code, opts, resume, opened, freshBase}
+function connect(ctx) {
+  const sock = new WebSocket(wsUrl(`captions?lang=${ctx.lang}&code=${encodeURIComponent(ctx.code)}&resume=${ctx.resume}`));
+  sock.binaryType = 'arraybuffer';
+  ws = sock;
+  let zero = 0; // с какой секунды записи считает время сервер этого соединения
+  sock.onopen = () => {
+    if (ws !== sock) return;
+    sock.heardAt = Date.now();
+    // номера собеседников нового разговора начинаются после уже известных
+    ctx.freshBase = speakers.size ? Math.max(...speakers.keys()) + 1 : 0;
+    if (!ctx.opened) base = ctx.freshBase;
+    ctx.opened = true;
+    run = Date.now(); // время фраз у каждого соединения считается с нуля
+    if (!worklet) startAudio(ctx.src);
+    // время сервера 0 — первый кусок, который он получит по этому соединению
+    zero = (backlog.length ? backlog[0].i : captured) * CHUNK_SEC;
+    for (const c of backlog) { sock.send(c.data); sent.push(c); }
+    if (sent.length > KEEP) sent.splice(0, sent.length - KEEP);
+    backlog = [];
+  };
+  // номера фраз у каждого соединения свои
+  const prefix = Date.now() + ':';
+  sock.onmessage = (e) => {
+    sock.heardAt = Date.now();
+    try {
+      const m = JSON.parse(e.data);
+      if (m.type === 'ping') return;
+      // первое сообщение: сервер продолжил прежний разговор или начал новый
+      if (m.type === 'hello') { if (!m.resumed) base = ctx.freshBase; return; }
+      if (m.type === 'segment') {
+        m.id = prefix + m.id;
+        // звук до upTo (пауза в конце этой фразы) расшифрован — после обрыва его не повторяем
+        if (Number.isFinite(m.upTo)) confirmed = Math.max(confirmed, Math.floor((zero + m.upTo) / CHUNK_SEC));
+      }
+      handleMessage(m, zero);
+    } catch (err) { console.error(err); }
+  };
+  sock.onclose = (e) => sock.lost(e);
+  // связь пропала: закрылось само или «зависло» (см. STALL_BYTES)
+  sock.lost = (e) => {
+    if (!state.running || ws !== sock) return;
+    if (e.code === 4001) {
+      // На сервере включён код доступа
+      stop(ctx.code ? t('Неверный код доступа.') : t('Нужен код доступа.'), true);
+      const entered = prompt(ctx.code ? t('Неверный код. Введите код доступа:') : t('Введите код доступа к Voxly:'));
+      if (entered) { saveAccessCode(entered); start(ctx.opts); }
+      return;
+    }
+    if (e.reason === 'stt-error') return stop(state.status, true); // ошибку уже прислал сервер
+    if (e.code === 4002) return stop(t('Звук с микрофона перестал доходить до сервера. Проверьте микрофон и нажмите «Начать слушать» ещё раз.'), true);
+    if (ctx.opened && retries < RETRY_DELAYS.length) {
+      // связь была и оборвалась — переподключаемся, микрофон продолжает писать.
+      // Звук после последней готовой фразы сервер, скорее всего, не дописал —
+      // он уйдёт по новому соединению первым
+      ws = null;
+      backlog = sent.filter((c) => c.i >= confirmed).concat(backlog).slice(-KEEP);
+      sent = [];
+      state.live = { text: '', speaker: null }; // недописанная строка этого соединения уже не допишется
+      emit('live');
+      setStatus(t('Связь с сервером прервалась — переподключаюсь…'), true);
+      clearTimeout(retryTimer);
+      retryTimer = setTimeout(() => { if (state.running && !ws) connect(ctx); }, RETRY_DELAYS[retries++]);
+      return;
+    }
+    stop(t('Сервер недоступен. Он запущен? (окно с npm start не должно быть закрыто)'), true);
+  };
+}
+
+// Звуковой граф: микрофон → AudioWorklet (16 кГц) → сервер и поток тембра.
+// Строится один раз, при первом соединении, и живёт до «Остановить».
+function startAudio(src) {
+  worklet = new AudioWorkletNode(audioCtx, 'pcm16k');
+  worklet.port.onmessage = (e) => {
+    const chunk = { i: captured++, data: e.data };
+    if (ws?.readyState === WebSocket.OPEN && (ws.bufferedAmount > STALL_BYTES || Date.now() - ws.heardAt > SILENT_MS)) {
+      // соединение «зависло»: закрываем и переподключаемся (звук из очереди уйдёт заново)
+      const dead = ws;
+      dead.onclose = null;
+      try { dead.close(); } catch {}
+      dead.lost({ code: 1006, reason: 'stall' });
+    }
+    if (ws?.readyState === WebSocket.OPEN) { ws.send(chunk.data); sent.push(chunk); if (sent.length > KEEP) sent.shift(); }
+    else if (state.running) { backlog.push(chunk); if (backlog.length > KEEP) backlog.shift(); }
+  };
+  sink = audioCtx.createGain(); sink.gain.value = 0; // узел должен быть подключён, чтобы работать
+  src.connect(worklet); worklet.connect(sink); sink.connect(audioCtx.destination);
+  samples = [];
+  captured = 0;
+  confirmed = 0;
+  backlog = [];
+  sent = [];
+  // Тембр — в отдельном потоке, звук туда идёт напрямую из звукового узла
+  try {
+    timbre = new Worker(new URL('./timbre-worker.js', import.meta.url));
+    const ch = new MessageChannel();
+    timbre.postMessage({ port: ch.port2 }, [ch.port2]);
+    worklet.port.postMessage({ port: ch.port1 }, [ch.port1]);
+    timbre.onmessage = (e) => {
+      for (const x of e.data) samples.push(x);
+      if (samples.length > 6000) samples.splice(0, 1000);
+      if (e.data.length) showLevel(e.data[e.data.length - 1].rms);
+    };
+  } catch (err) { console.error('тембр не считается:', err); }
 }
 
 let startToken = 0;
@@ -589,7 +717,7 @@ export function finish() {
     state.finishing = false;
     state.live = { text: '', speaker: null };
     try { sock.close(); } catch {}
-    setStatus(t('Остановлено. Текст разговора сохранён на экране.'));
+    setStatus(t('Остановлено'));
     saveNow();
     emit('running');
     emit('transcript');
@@ -611,6 +739,9 @@ function dropFinishing() {
 
 function releaseAudio() {
   startToken++;
+  clearTimeout(retryTimer);
+  backlog = [];
+  sent = [];
   timbre?.terminate(); timbre = null;
   if (worklet?.port) worklet.port.onmessage = null;
   stream?.getTracks().forEach((tr) => tr.stop());
@@ -624,6 +755,9 @@ function releaseAudio() {
 
 export function stop(message, error = false) {
   startToken++;
+  clearTimeout(retryTimer);
+  backlog = [];
+  sent = [];
   if (state.finishing) dropFinishing();
   const wasActive = state.running || state.starting;
   state.running = false;
@@ -641,7 +775,7 @@ export function stop(message, error = false) {
   state.quiet = false;
   quietTicks = 0;
   if (wasActive) state.stoppedAt = Date.now();
-  setStatus(message || t('Остановлено. Текст разговора сохранён на экране.'), error);
+  setStatus(message || t('Остановлено'), error);
   saveNow();
   emit('running');
   emit('transcript');

@@ -1,0 +1,488 @@
+{
+ "model": "easy_sign S3D (ai-forever), 1598 жестов РЖЯ, CC BY-SA 4.0",
+ "samples": "Кадры из набора Slovo (SberDevices), лицензия Slovo: https://github.com/hukenovs/slovo/blob/master/license/en_us.pdf",
+ "categories": [
+  "общение",
+  "люди",
+  "вопросы",
+  "нужды",
+  "время",
+  "места"
+ ],
+ "words": [
+  {
+   "label": "привет",
+   "word": "привет",
+   "cat": "общение",
+   "sample": "w00.jpg"
+  },
+  {
+   "label": "здравствуйте",
+   "word": "здравствуйте",
+   "cat": "общение",
+   "sample": null
+  },
+  {
+   "label": "до свидание",
+   "word": "до свидания",
+   "cat": "общение",
+   "sample": null
+  },
+  {
+   "label": "пока",
+   "word": "пока",
+   "cat": "общение",
+   "sample": "w03.jpg"
+  },
+  {
+   "label": "спасибо",
+   "word": "спасибо",
+   "cat": "общение",
+   "sample": null
+  },
+  {
+   "label": "да",
+   "word": "да",
+   "cat": "общение",
+   "sample": "w05.jpg"
+  },
+  {
+   "label": "нет",
+   "word": "нет",
+   "cat": "общение",
+   "sample": null
+  },
+  {
+   "label": "хорошо",
+   "word": "хорошо",
+   "cat": "общение",
+   "sample": "w07.jpg"
+  },
+  {
+   "label": "плохо",
+   "word": "плохо",
+   "cat": "общение",
+   "sample": "w08.jpg"
+  },
+  {
+   "label": "конечно",
+   "word": "конечно",
+   "cat": "общение",
+   "sample": "w09.jpg"
+  },
+  {
+   "label": "жаль",
+   "word": "жаль",
+   "cat": "общение",
+   "sample": null
+  },
+  {
+   "label": "рад",
+   "word": "рад",
+   "cat": "общение",
+   "sample": "w11.jpg"
+  },
+  {
+   "label": "понимать",
+   "word": "понимаю",
+   "cat": "общение",
+   "sample": "w12.jpg"
+  },
+  {
+   "label": "не понимать",
+   "word": "не понимаю",
+   "cat": "общение",
+   "sample": null
+  },
+  {
+   "label": "уметь/знать",
+   "word": "знаю",
+   "cat": "общение",
+   "sample": "w14.jpg"
+  },
+  {
+   "label": "не знать",
+   "word": "не знаю",
+   "cat": "общение",
+   "sample": null
+  },
+  {
+   "label": "повторять",
+   "word": "повторите",
+   "cat": "общение",
+   "sample": null
+  },
+  {
+   "label": "медленный",
+   "word": "медленно",
+   "cat": "общение",
+   "sample": "w17.jpg"
+  },
+  {
+   "label": "говорить",
+   "word": "говорить",
+   "cat": "общение",
+   "sample": "w18.jpg"
+  },
+  {
+   "label": "писать",
+   "word": "писать",
+   "cat": "общение",
+   "sample": "w19.jpg"
+  },
+  {
+   "label": "глухой",
+   "word": "глухой",
+   "cat": "общение",
+   "sample": null
+  },
+  {
+   "label": "слышать",
+   "word": "слышать",
+   "cat": "общение",
+   "sample": "w21.jpg"
+  },
+  {
+   "label": "не слышать",
+   "word": "не слышу",
+   "cat": "общение",
+   "sample": null
+  },
+  {
+   "label": "имя",
+   "word": "имя",
+   "cat": "общение",
+   "sample": "w23.jpg"
+  },
+  {
+   "label": "звать",
+   "word": "зовут",
+   "cat": "общение",
+   "sample": null
+  },
+  {
+   "label": "я",
+   "word": "я",
+   "cat": "люди",
+   "sample": "w25.jpg"
+  },
+  {
+   "label": "ты",
+   "word": "ты",
+   "cat": "люди",
+   "sample": "w26.jpg"
+  },
+  {
+   "label": "мы",
+   "word": "мы",
+   "cat": "люди",
+   "sample": "w27.jpg"
+  },
+  {
+   "label": "вы",
+   "word": "вы",
+   "cat": "люди",
+   "sample": "w28.jpg"
+  },
+  {
+   "label": "он/она/оно/они",
+   "word": "он / она",
+   "cat": "люди",
+   "sample": null
+  },
+  {
+   "label": "мама",
+   "word": "мама",
+   "cat": "люди",
+   "sample": "w30.jpg"
+  },
+  {
+   "label": "папа",
+   "word": "папа",
+   "cat": "люди",
+   "sample": "w31.jpg"
+  },
+  {
+   "label": "семья",
+   "word": "семья",
+   "cat": "люди",
+   "sample": "w32.jpg"
+  },
+  {
+   "label": "друг",
+   "word": "друг",
+   "cat": "люди",
+   "sample": "w33.jpg"
+  },
+  {
+   "label": "что",
+   "word": "что",
+   "cat": "вопросы",
+   "sample": "w34.jpg"
+  },
+  {
+   "label": "где",
+   "word": "где",
+   "cat": "вопросы",
+   "sample": null
+  },
+  {
+   "label": "когда",
+   "word": "когда",
+   "cat": "вопросы",
+   "sample": "w36.jpg"
+  },
+  {
+   "label": "кто",
+   "word": "кто",
+   "cat": "вопросы",
+   "sample": "w37.jpg"
+  },
+  {
+   "label": "сколько",
+   "word": "сколько",
+   "cat": "вопросы",
+   "sample": "w38.jpg"
+  },
+  {
+   "label": "почему",
+   "word": "почему",
+   "cat": "вопросы",
+   "sample": "w39.jpg"
+  },
+  {
+   "label": "как",
+   "word": "как",
+   "cat": "вопросы",
+   "sample": null
+  },
+  {
+   "label": "помогать",
+   "word": "помогите",
+   "cat": "нужды",
+   "sample": "w41.jpg"
+  },
+  {
+   "label": "хотеть",
+   "word": "хочу",
+   "cat": "нужды",
+   "sample": "w42.jpg"
+  },
+  {
+   "label": "не хотеть",
+   "word": "не хочу",
+   "cat": "нужды",
+   "sample": null
+  },
+  {
+   "label": "нужно",
+   "word": "нужно",
+   "cat": "нужды",
+   "sample": null
+  },
+  {
+   "label": "нельзя",
+   "word": "нельзя",
+   "cat": "нужды",
+   "sample": null
+  },
+  {
+   "label": "вода",
+   "word": "вода",
+   "cat": "нужды",
+   "sample": "w46.jpg"
+  },
+  {
+   "label": "еда",
+   "word": "еда",
+   "cat": "нужды",
+   "sample": "w47.jpg"
+  },
+  {
+   "label": "пить",
+   "word": "пить",
+   "cat": "нужды",
+   "sample": "w48.jpg"
+  },
+  {
+   "label": "женский туалет",
+   "word": "туалет (жен.)",
+   "cat": "нужды",
+   "sample": "w49.jpg"
+  },
+  {
+   "label": "мужской туалет",
+   "word": "туалет (муж.)",
+   "cat": "нужды",
+   "sample": "w50.jpg"
+  },
+  {
+   "label": "врач",
+   "word": "врач",
+   "cat": "нужды",
+   "sample": null
+  },
+  {
+   "label": "лекарство",
+   "word": "лекарство",
+   "cat": "нужды",
+   "sample": null
+  },
+  {
+   "label": "полиция",
+   "word": "полиция",
+   "cat": "нужды",
+   "sample": null
+  },
+  {
+   "label": "болеть",
+   "word": "болеть",
+   "cat": "нужды",
+   "sample": null
+  },
+  {
+   "label": "причинять резкую боль",
+   "word": "больно",
+   "cat": "нужды",
+   "sample": "w55.jpg"
+  },
+  {
+   "label": "срочный",
+   "word": "срочно",
+   "cat": "нужды",
+   "sample": "w56.jpg"
+  },
+  {
+   "label": "опасный",
+   "word": "опасно",
+   "cat": "нужды",
+   "sample": "w57.jpg"
+  },
+  {
+   "label": "стоп",
+   "word": "стоп",
+   "cat": "нужды",
+   "sample": null
+  },
+  {
+   "label": "сейчас/сегодня",
+   "word": "сейчас / сегодня",
+   "cat": "время",
+   "sample": "w59.jpg"
+  },
+  {
+   "label": "завтра",
+   "word": "завтра",
+   "cat": "время",
+   "sample": "w60.jpg"
+  },
+  {
+   "label": "вчера",
+   "word": "вчера",
+   "cat": "время",
+   "sample": "w61.jpg"
+  },
+  {
+   "label": "время",
+   "word": "время",
+   "cat": "время",
+   "sample": "w62.jpg"
+  },
+  {
+   "label": "час",
+   "word": "час",
+   "cat": "время",
+   "sample": "w63.jpg"
+  },
+  {
+   "label": "ждать",
+   "word": "ждать",
+   "cat": "время",
+   "sample": "w64.jpg"
+  },
+  {
+   "label": "дом",
+   "word": "дом",
+   "cat": "места",
+   "sample": "w65.jpg"
+  },
+  {
+   "label": "работа",
+   "word": "работа",
+   "cat": "места",
+   "sample": null
+  },
+  {
+   "label": "магазин",
+   "word": "магазин",
+   "cat": "места",
+   "sample": "w67.jpg"
+  },
+  {
+   "label": "адрес/улица",
+   "word": "адрес / улица",
+   "cat": "места",
+   "sample": "w68.jpg"
+  },
+  {
+   "label": "автобус",
+   "word": "автобус",
+   "cat": "места",
+   "sample": null
+  },
+  {
+   "label": "такси",
+   "word": "такси",
+   "cat": "места",
+   "sample": null
+  },
+  {
+   "label": "вокзал",
+   "word": "вокзал",
+   "cat": "места",
+   "sample": null
+  },
+  {
+   "label": "аэропорт",
+   "word": "аэропорт",
+   "cat": "места",
+   "sample": null
+  },
+  {
+   "label": "телефон",
+   "word": "телефон",
+   "cat": "места",
+   "sample": null
+  },
+  {
+   "label": "номер",
+   "word": "номер",
+   "cat": "места",
+   "sample": null
+  },
+  {
+   "label": "идти",
+   "word": "идти",
+   "cat": "места",
+   "sample": "w75.jpg"
+  },
+  {
+   "label": "купить",
+   "word": "купить",
+   "cat": "места",
+   "sample": "w76.jpg"
+  },
+  {
+   "label": "цена",
+   "word": "цена",
+   "cat": "места",
+   "sample": "w77.jpg"
+  },
+  {
+   "label": "стоить",
+   "word": "стоит",
+   "cat": "места",
+   "sample": null
+  }
+ ]
+}

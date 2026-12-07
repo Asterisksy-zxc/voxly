@@ -1,12 +1,17 @@
 // Voxly — gemini.js
 // Речь → текст через Gemini Live (gemini-3.5-transcribe-live).
 //
-// Звук разговора идёт в Gemini непрерывно, как есть. Где кончается фраза,
-// решает сам Gemini (встроенный детектор речи): когда человек сделал паузу,
-// он присылает готовый текст фразы с пунктуацией, а пока человек говорит —
-// промежуточный. Раньше границы ставили мы сами по паузе 0,3 с, и Gemini
-// получал обрывки по одному слову — на них он «додумывал» («окей», «всё
-// понял») и рвал текст на куски с точками.
+// Звук разговора идёт в Gemini непрерывно, как есть, одним потоком. Пока
+// человек говорит, Gemini присылает промежуточный текст, а в конце фразы —
+// готовый, с пунктуацией.
+//
+// Конец фразы подсказывает наш детектор речи (voice.js): как только человек
+// замолчал (~0,35 с), server.js вызывает endPhrase() — Gemini получает
+// audioStreamEnd и сразу дописывает фразу («hybrid VAD» из документации
+// Google). Сам Gemini ждёт длинной паузы, и в живом разговоре с короткими
+// паузами готовый текст приходил через 10–20 с — или только после «Стоп».
+// Звук при этом не режется: подсказка лишь просит дописать уже услышанное
+// (раньше фразы отправлялись обрывками, и Gemini «додумывал» слова).
 //
 // Сессия Gemini живёт не дольше 10 минут, поэтому соединение незаметно
 // меняется на новое сразу после очередной готовой фразы.
@@ -23,7 +28,7 @@ const FORCE_ROTATE = 9.5 * 60 * 1000; // сменить, даже если че�
 const CHUNK = 3200;                   // 100 мс звука, 16 кГц × 16 бит (так советует Google)
 
 export class GeminiLive extends EventEmitter {
-  // opts: {key, model, languageCodes, vocabulary, mode, silenceMs}
+  // opts: {key, model, languageCodes, vocabulary, mode}
   constructor(opts) {
     super();
     this.opts = opts;
@@ -32,6 +37,7 @@ export class GeminiLive extends EventEmitter {
     this.buf = Buffer.alloc(0);
     this.closed = false;
     this.failures = 0;
+    this.quotaRetries = 0;
     this.lastFinalAt = 0;
     this.speaking = false; // есть промежуточный текст, которого ещё нет в готовом
     this.connect();
@@ -41,14 +47,14 @@ export class GeminiLive extends EventEmitter {
     const t = { languageCodes: this.opts.languageCodes || [] };
     if (this.features.mode) t.mode = this.opts.mode;
     if (this.features.vocabulary) t.customVocabulary = this.opts.vocabulary;
-    const aad = { disabled: false };
-    if (this.opts.silenceMs) aad.silenceDurationMs = this.opts.silenceMs;
     return {
       setup: {
         model: `models/${this.opts.model}`,
         generationConfig: { responseModalities: ['TEXT'] },
         inputAudioTranscription: t,
-        realtimeInputConfig: { automaticActivityDetection: aad },
+        // Детектор речи Gemini включён: он находит начало речи. Конец фразы
+        // подсказываем сами (endPhrase), а если не подсказали — найдёт он.
+        realtimeInputConfig: { automaticActivityDetection: { disabled: false } },
       },
     };
   }
@@ -56,8 +62,10 @@ export class GeminiLive extends EventEmitter {
   connect() {
     const url = process.env.GEMINI_URL || `${URL_BASE}?key=${encodeURIComponent(this.opts.key)}`;
     const ws = new WebSocket(url);
-    const conn = { ws, ready: false, queue: [], openedAt: Date.now(), id: (this.connId = (this.connId || 0) + 1) };
     const old = this.conn;
+    // Звук, который не успел уйти по прежнему соединению (оно оборвалось или
+    // не открылось), уходит по новому — слова из паузы на переподключение не теряются
+    const conn = { ws, ready: false, queue: old ? old.queue.splice(0) : [], openedAt: Date.now(), id: (this.connId = (this.connId || 0) + 1) };
     this.conn = conn;
     log('gemini', `соединение #${conn.id}${old ? ' (замена)' : ''}`);
 
@@ -69,6 +77,7 @@ export class GeminiLive extends EventEmitter {
       if (m.setupComplete) {
         conn.ready = true;
         this.failures = 0;
+        this.quotaRetries = 0;
         if (!old) this.emit('ready');
         for (const x of conn.queue) ws.send(x);
         conn.queue = [];
@@ -101,9 +110,15 @@ export class GeminiLive extends EventEmitter {
         return setTimeout(() => { if (!this.closed) this.connect(); }, 1000 * this.failures);
       }
       if (!conn.ready) {
+        // Лимит ключа (на бесплатном ключе — несколько разговоров одновременно):
+        // предыдущий разговор мог ещё закрываться — пробуем через пару секунд
+        if (QUOTA.test(reason)) {
+          if (++this.quotaRetries <= 2) { log('gemini', `лимит ключа, пробую ещё раз (${this.quotaRetries}/2)`); return setTimeout(() => { if (!this.closed) this.connect(); }, 2500 * this.quotaRetries); }
+          return this.emit('fatal', explain(code, reason));
+        }
         // Сервер не принял настройки — пробуем попроще, а не сдаёмся
         if (this.features.vocabulary) { this.features.vocabulary = false; log('gemini', 'пробую без keyterms.txt'); return this.connect(); }
-        if (this.features.mode && /mode|invalid|unknown/i.test(reason)) { this.features.mode = false; log('gemini', 'пробую без SMART'); return this.connect(); }
+        if (this.features.mode && /mode|invalid|unknown/i.test(reason)) { this.features.mode = false; log('gemini', `пробую без режима ${this.opts.mode}`); return this.connect(); }
         this.emit('fatal', explain(code, reason));
         return;
       }
@@ -147,6 +162,14 @@ export class GeminiLive extends EventEmitter {
     this.send({ realtimeInput: { audio: { data: Buffer.from(b).toString('base64'), mimeType: 'audio/pcm;rate=16000' } } });
   }
 
+  // Наш детектор речи услышал паузу: попросить Gemini сразу прислать готовый
+  // текст фразы. Звук после этого идёт дальше по тому же соединению.
+  endPhrase() {
+    if (this.closed) return;
+    this.flushBuf();
+    this.send({ realtimeInput: { audioStreamEnd: true } });
+  }
+
   // Микрофон выключили: попросить Gemini дописать то, что уже слышно
   end() {
     this.flushBuf();
@@ -162,10 +185,12 @@ export class GeminiLive extends EventEmitter {
   }
 }
 
+const QUOTA = /quota|exhaust|429|rate limit/i;
+
 function explain(code, reason) {
   const r = reason.toLowerCase();
+  if (QUOTA.test(r)) return 'превышен лимит ключа Gemini: слишком много разговоров одновременно или запросов за минуту. Подождите минуту; для постоянной работы включите оплату ключа в Google AI Studio';
   if (/api key|api_key|permission|unauth|401|403/.test(r)) return `неверный или неподходящий GEMINI_API_KEY (${reason})`;
   if (/not found|not supported|model/.test(r)) return `модель не найдена: проверьте GEMINI_MODEL в .env (${reason})`;
-  if (/quota|exhaust|429|rate/.test(r)) return `исчерпан лимит запросов Gemini (${reason})`;
   return `Gemini закрыл соединение: ${code} ${reason}`;
 }
