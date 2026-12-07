@@ -8,7 +8,8 @@
 // Здесь только данные и звук — внешний вид рисует app.js.
 
 import { t, locale } from './i18n.js';
-import { wsUrl, accessCode, saveAccessCode } from './config.js';
+import { accessCode, saveAccessCode } from './config.js';
+import { VoxlySocket } from './net.js';
 
 /* ---------- Состояние ---------- */
 const listeners = new Set();
@@ -585,8 +586,7 @@ export async function start(opts = {}) {
 // начинает новый — подписанных людей он узнаёт по голосу снова.
 // ctx: {src, lang, code, opts, resume, opened, freshBase}
 function connect(ctx) {
-  const sock = new WebSocket(wsUrl(`captions?lang=${ctx.lang}&code=${encodeURIComponent(ctx.code)}&resume=${ctx.resume}`));
-  sock.binaryType = 'arraybuffer';
+  const sock = new VoxlySocket(`captions?lang=${ctx.lang}&code=${encodeURIComponent(ctx.code)}&resume=${ctx.resume}`);
   ws = sock;
   let zero = 0; // с какой секунды записи считает время сервер этого соединения
   sock.onopen = () => {

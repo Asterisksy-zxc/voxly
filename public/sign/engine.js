@@ -11,7 +11,8 @@
 // События (subscribe): state, guess, words, history, custom, record, settings.
 
 import { t } from '../i18n.js';
-import { wsUrl, apiUrl, accessCode } from '../config.js';
+import { apiUrl, accessCode } from '../config.js';
+import { VoxlySocket } from '../net.js';
 import * as voice from './voice.js';
 
 const SIDE = 224;
@@ -122,8 +123,7 @@ export function attach(videoEl) {
 }
 
 function connect() {
-  const sock = new WebSocket(wsUrl(`sign?code=${encodeURIComponent(accessCode())}`));
-  sock.binaryType = 'arraybuffer';
+  const sock = new VoxlySocket(`sign?code=${encodeURIComponent(accessCode())}`);
   ws = sock;
   setStatus(t('Загружаю модель жестов…'));
   sock.onopen = () => sendConfig();
