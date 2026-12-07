@@ -18,6 +18,7 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { pipeline } from 'stream/promises';
 import { Readable } from 'stream';
+import unbzip2 from 'unbzip2-stream';
 
 const require = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -80,14 +81,17 @@ export async function ensureModels() {
     console.log(`Скачиваю модель ${m.file} (один раз)…`);
     const res = await fetch(m.url, { redirect: 'follow' });
     if (!res.ok) throw new Error(`не удалось скачать ${m.url}: HTTP ${res.status}`);
-    const target = m.archive ? join(MODELS_DIR, 'download.tar.bz2') : path + '.part';
-    await pipeline(Readable.fromWeb(res.body), createWriteStream(target));
+    const body = Readable.fromWeb(res.body);
     if (m.archive) {
-      // В Windows 10 и новее есть tar, который умеет .tar.bz2
-      execFileSync('tar', ['-xjf', target, '-C', MODELS_DIR]);
-      unlinkSync(target);
+      // .bz2 распаковываем сами: на хостинге программы bzip2 может не быть,
+      // а без неё tar такие архивы не открывает. Обычный .tar открывает любой tar
+      const tar = join(MODELS_DIR, 'download.tar');
+      await pipeline(body, unbzip2(), createWriteStream(tar));
+      execFileSync('tar', ['-xf', 'download.tar'], { cwd: MODELS_DIR });
+      unlinkSync(tar);
     } else {
-      renameSync(target, path);
+      await pipeline(body, createWriteStream(path + '.part'));
+      renameSync(path + '.part', path);
     }
   }
 }
